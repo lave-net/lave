@@ -1,0 +1,39 @@
+[package]
+name = "lave-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["plugin-js"]
+plugin-js = ["dep:boa_engine"]
+# Exposes `TunnelRouter::route_decision_probe` for out-of-tree benchmarks. Never enabled in
+# shipping builds.
+perf-probe = []
+
+[dependencies]
+base64 = "0.22"
+boa_engine = { workspace = true, optional = true }
+getrandom = "0.4"
+rcgen = { workspace = true }
+regex = { workspace = true }
+shadowsocks = { version = "1.25", default-features = false, features = ["aead-cipher"] }
+arc-swap = { workspace = true }
+rustls = { workspace = true }
+rustls-platform-verifier = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+socket2 = { workspace = true }
+thiserror = { workspace = true }
+time = { version = "0.3", default-features = false }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = { workspace = true }
+lave-core = { path = "../lave-core" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "lave-packet-plane"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-swap = { workspace = true }
+serde = { workspace = true }
+smoltcp = { workspace = true }
+socket2 = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+lave-core = { path = "../lave-core" }
+lave-runtime = { path = "../lave-runtime" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+shadowsocks = { version = "1.25", default-features = false, features = ["aead-cipher"] }
+
+[lints]
+workspace = true

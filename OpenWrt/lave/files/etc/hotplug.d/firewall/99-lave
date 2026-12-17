@@ -1,0 +1,7 @@
+#!/bin/sh
+# OpenWrt firewall4 reload hotplug: ensure isolated `table inet lave` stays intact after fw4 reload.
+
+[ "$ACTION" = "reload" ] || [ "$ACTION" = "restart" ] || exit 0
+if [ "$(uci -q get lave.main.enabled || echo 0)" = "1" ] && /etc/init.d/lave running 2>/dev/null; then
+	/usr/share/lave/lave-firewall.sh reload >/dev/null 2>&1 || true
+fi

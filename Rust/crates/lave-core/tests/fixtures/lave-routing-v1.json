@@ -1,0 +1,56 @@
+{
+  "source": {
+    "proxies": [],
+    "proxy-groups": [],
+    "rule-providers": {
+      "local": {
+        "type": "inline",
+        "behavior": "classical",
+        "payload": [
+          "AND,((NETWORK,tcp),(IP-CIDR,192.0.2.0/24))",
+          "OR,((IP-CIDR6,2001:db8::/32),(DOMAIN,blocked.example))"
+        ]
+      }
+    },
+    "rules": [
+      "DOMAIN,first.example,direct",
+      "AND,((OR,((DOMAIN,first.example),(DOMAIN-SUFFIX,media.example))),(DST-PORT,443/8000:8002),(NETWORK,tcp)),REJECT",
+      "RULE-SET,local,REJECT,no-resolve",
+      "AND,((IP-CIDR,198.51.100.0/24),(NETWORK,udp)),REJECT,no-resolve",
+      "DST-PORT,22/2222,REJECT",
+      "MATCH,DIRECT"
+    ]
+  },
+  "compiledRules": [
+    {"target":"DIRECT","atoms":[{"kind":"DOMAIN","value":"first.example","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"DOMAIN","value":"blocked.example","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"DOMAIN","value":"first.example","noResolve":false},{"kind":"DST-PORT","value":"443","noResolve":false},{"kind":"NETWORK","value":"tcp","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"DOMAIN","value":"first.example","noResolve":false},{"kind":"DST-PORT","value":"8000-8002","noResolve":false},{"kind":"NETWORK","value":"tcp","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"DOMAIN-SUFFIX","value":"media.example","noResolve":false},{"kind":"DST-PORT","value":"443","noResolve":false},{"kind":"NETWORK","value":"tcp","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"DOMAIN-SUFFIX","value":"media.example","noResolve":false},{"kind":"DST-PORT","value":"8000-8002","noResolve":false},{"kind":"NETWORK","value":"tcp","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"NETWORK","value":"tcp","noResolve":false},{"kind":"IP-CIDR","value":"192.0.2.0/24","noResolve":true}]},
+    {"target":"REJECT","atoms":[{"kind":"IP-CIDR","value":"198.51.100.0/24","noResolve":true},{"kind":"NETWORK","value":"udp","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"DST-PORT","value":"22","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"DST-PORT","value":"2222","noResolve":false}]},
+    {"target":"REJECT","atoms":[{"kind":"IP-CIDR6","value":"2001:db8::/32","noResolve":true}]},
+    {"target":"DIRECT","atoms":[]}
+  ],
+  "cases": [
+    ["first.example",443,"tcp","DIRECT"],
+    ["sub.media.example",443,"tcp","REJECT"],
+    ["media.example",8000,"tcp","REJECT"],
+    ["media.example",8002,"tcp","REJECT"],
+    ["media.example",8003,"tcp","DIRECT"],
+    ["media.example",443,"udp","DIRECT"],
+    ["notmedia.example",443,"tcp","DIRECT"],
+    ["blocked.example",80,"udp","REJECT"],
+    ["192.0.2.1",80,"tcp","REJECT"],
+    ["192.0.2.1",80,"udp","DIRECT"],
+    ["2001:db8::1",80,"udp","REJECT"],
+    ["198.51.100.1",80,"udp","REJECT"],
+    ["198.51.100.1",80,"tcp","DIRECT"],
+    ["other.example",22,"tcp","REJECT"],
+    ["other.example",2222,"udp","REJECT"],
+    ["other.example",123,"udp","DIRECT"]
+  ]
+}

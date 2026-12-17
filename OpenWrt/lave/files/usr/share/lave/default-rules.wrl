@@ -1,0 +1,32 @@
+version 1
+
+# Lave OpenWrt 默认 WRL v1 规则叠层（优先级高于订阅配置表）
+# 语法参考: docs/lave-rule-language.md
+# - 支持 && / || / ! / () 布尔逻辑
+# - 支持 @dns(fake | direct | proxy | real)、@no-resolve、@sticky、@keepalive
+# - 内联 expect 断言在编译期自动验证，不通过则拒绝加载，绝不把路由器改断网
+
+set lan = [ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, fc00::/7, fe80::/10, ::1/128 ]
+set ai  = [ suffix(openai.com), suffix(chatgpt.com), suffix(oaistatic.com), suffix(oaiusercontent.com), suffix(chatgpt.livekit.cloud), suffix(anthropic.com), domain(claude.ai), suffix(gemini.google.com) ]
+
+# 1. 局域网与 Tailscale / CGNAT 零解析直连
+rule ip(lan) @no-resolve -> direct
+
+# 路由器与设备的 NTP 校时走本地宽带（开机即准，不依赖节点）
+rule udp:123 -> direct
+
+# 2. 常见广告/遥测静默丢弃（不等待超时）
+rule suffix(doubleclick.net) || suffix(googlesyndication.com) -> reject(drop)
+
+# 3. 代理域名的 QUIC (UDP/443) 秒退 HTTP/2，根治 YouTube / 4K 转圈
+rule (suffix(googlevideo.com) || suffix(youtube.com)) && udp:443 -> reject(quic)
+
+# 4. AI 服务固定出口防风控掉登（@sticky 禁用对冲，保持同出口）
+rule set(ai) -> Proxy @dns(fake) @sticky
+
+# 5. 编译期自检断言
+expect 192.168.1.1:80/tcp -> direct
+expect api.openai.com:443/tcp -> Proxy
+expect chatgpt.livekit.cloud:443/tcp -> Proxy
+expect files.oaiusercontent.com:443/tcp -> Proxy
+expect r1.googlevideo.com:443/udp -> reject(quic)

@@ -1,0 +1,2776 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Lave OpenWrt · 家庭网络</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='152 152 720 720'><style>path{fill:%23111317}@media(prefers-color-scheme:dark){path{fill:%23F2EEE4}}</style><path d='M154 472 L301 472 A200 200 0 0 0 442 413 L501 354 A280 280 0 0 1 699 272 L780 272 A360 360 0 0 0 154 472 Z'/><path d='M445 512 A280 280 0 0 0 499 470 L558 411 A200 200 0 0 1 699 352 L834 352 A360 360 0 0 1 834 672 L699 672 A200 200 0 0 1 558 613 L499 554 A280 280 0 0 0 445 512 Z'/><path d='M154 552 L301 552 A200 200 0 0 1 442 611 L501 670 A280 280 0 0 0 699 752 L780 752 A360 360 0 0 1 154 552 Z'/></svg>">
+<style>
+/* ==== junction:canonical begin ==== Junction (枢纽) shared block: tokens (docs/design/junction.md §2), motion (§3) and the signature components. Copied verbatim into luci-app-lave switchyard.css and laved webui.html — edit both together. */
+.wl-root{--wl-canvas:#F3F3F0;--wl-panel:#FFFFFF;--wl-raised:#F8F8F6;--wl-hairline:rgba(17,19,23,.08);--wl-chip:rgba(17,19,23,.05);--wl-ink:#111317;--wl-muted:#646B78;--wl-faint:#9AA0AC;--wl-trunk:#3C424D;--wl-rail:#DEDFE3;--wl-proxy:#3561F5;--wl-direct:#0E9468;--wl-reject:#E0464C;--wl-caution:#C27A0A;--wl-proxy-ink:#2E51C9;--wl-direct-ink:#0F7454;--wl-reject-ink:#B73C41;--wl-caution-ink:#96600D;--wl-sig-top:#4A72FF;--wl-sig-bot:#2C51E6;--wl-spark:#FFFFFF;--wl-on-accent:#FFFFFF;--wl-night:0;--wl-shadow:0 1px 2px rgba(17,19,23,.04),0 8px 24px rgba(17,19,23,.04);--wl-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+--jn-tap-ms:270ms;--jn-snap-ms:480ms;--jn-glide-ms:680ms;--jn-lift-ms:560ms;--jn-roll-ms:430ms;--jn-flood-ms:850ms;--jn-drain-ms:550ms;--jn-fade-ms:150ms;
+--jn-tap:cubic-bezier(.2,.8,.3,1);--jn-snap:cubic-bezier(.3,1.3,.5,1);--jn-glide:cubic-bezier(.2,.8,.3,1);--jn-lift:cubic-bezier(.3,1.1,.5,1);--jn-roll:cubic-bezier(.25,.9,.35,1);--jn-flood:cubic-bezier(.6,0,.15,1);--jn-drain:cubic-bezier(.5,0,.3,1);--jn-fade:ease-out;
+color:var(--wl-ink);font-variant-numeric:tabular-nums}
+/* Custom properties are never validated, so a later linear() would beat the cubic-bezier fallback even where linear() is unsupported; the spring curves therefore override inside @supports. */
+@supports (transition-timing-function:linear(0,1)){.wl-root{
+--jn-tap:linear(0, 0.082, 0.243, 0.413, 0.562, 0.682, 0.774, 0.841, 0.89, 0.925, 0.949, 0.965, 0.977, 0.984, 0.99, 0.993, 0.995, 0.997, 1);
+--jn-snap:linear(0, 0.035, 0.119, 0.23, 0.351, 0.471, 0.582, 0.68, 0.764, 0.833, 0.888, 0.931, 0.963, 0.986, 1.001, 1.011, 1.017, 1.019, 1.02, 1.019, 1.017, 1.015, 1.012, 1.01, 1.008, 1.006, 1.004, 1.003, 1);
+--jn-glide:linear(0, 0.083, 0.246, 0.416, 0.566, 0.686, 0.777, 0.844, 0.892, 0.926, 0.95, 0.966, 0.978, 0.985, 0.99, 0.993, 0.996, 0.997, 1);
+--jn-lift:linear(0, 0.033, 0.113, 0.215, 0.326, 0.436, 0.537, 0.627, 0.705, 0.771, 0.825, 0.869, 0.904, 0.931, 0.952, 0.968, 0.979, 0.988, 0.994, 0.998, 1, 1.002, 1.003, 1.003, 1.003, 1.003, 1.003, 1.002, 1);
+--jn-roll:linear(0, 0.023, 0.08, 0.157, 0.243, 0.332, 0.419, 0.501, 0.576, 0.643, 0.703, 0.754, 0.799, 0.837, 0.868, 0.895, 0.916, 0.934, 0.949, 0.961, 0.97, 0.977, 0.983, 0.988, 0.991, 0.994, 0.996, 0.997, 1)}}
+@media (prefers-color-scheme:dark){:root:not([data-darkmode="false"]) .wl-root{--wl-canvas:#07090D;--wl-panel:#10131A;--wl-raised:#161A22;--wl-hairline:rgba(255,255,255,.07);--wl-chip:rgba(255,255,255,.06);--wl-ink:#ECEEF2;--wl-muted:#9097A6;--wl-faint:#5B6270;--wl-trunk:#B7BCC6;--wl-rail:#232731;--wl-proxy:#8CA0FF;--wl-direct:#45D6A6;--wl-reject:#FF7377;--wl-caution:#F2B544;--wl-proxy-ink:#8CA0FF;--wl-direct-ink:#45D6A6;--wl-reject-ink:#FF7377;--wl-caution-ink:#F2B544;--wl-sig-top:#3150D6;--wl-sig-bot:#1D3393;--wl-spark:#07090D;--wl-on-accent:#07090D;--wl-night:1;--wl-shadow:none}}
+:root[data-darkmode="true"] .wl-root{--wl-canvas:#07090D;--wl-panel:#10131A;--wl-raised:#161A22;--wl-hairline:rgba(255,255,255,.07);--wl-chip:rgba(255,255,255,.06);--wl-ink:#ECEEF2;--wl-muted:#9097A6;--wl-faint:#5B6270;--wl-trunk:#B7BCC6;--wl-rail:#232731;--wl-proxy:#8CA0FF;--wl-direct:#45D6A6;--wl-reject:#FF7377;--wl-caution:#F2B544;--wl-proxy-ink:#8CA0FF;--wl-direct-ink:#45D6A6;--wl-reject-ink:#FF7377;--wl-caution-ink:#F2B544;--wl-sig-top:#3150D6;--wl-sig-bot:#1D3393;--wl-spark:#07090D;--wl-on-accent:#07090D;--wl-night:1;--wl-shadow:none}
+.wl-root [hidden]{display:none!important}
+.wl-root :focus-visible{outline:2px solid var(--wl-proxy);outline-offset:2px}
+.wl-root .proxy{--wl-c:var(--wl-proxy);--wl-c-ink:var(--wl-proxy-ink)}
+.wl-root .direct{--wl-c:var(--wl-direct);--wl-c-ink:var(--wl-direct-ink)}
+.wl-root .reject{--wl-c:var(--wl-reject);--wl-c-ink:var(--wl-reject-ink)}
+.wl-root .good{color:var(--wl-direct-ink)}
+.wl-root .mid{color:var(--wl-caution-ink)}
+.wl-root .bad{color:var(--wl-reject-ink)}
+.jn-still,.jn-still *,.jn-still::before,.jn-still::after{transition:none!important}
+.jn-reel,.jn-ch{display:inline-block;height:1.15em;overflow:hidden;vertical-align:bottom;line-height:1.15em;white-space:pre}
+.jn-reel-in{display:flex;flex-direction:column}
+.jn-reel-in>span{height:1.15em}
+.wl-mono{font-family:var(--wl-mono);font-size:12px}
+.wl-sub{font-size:12px;color:var(--wl-muted);margin-top:2px}
+/* Pills & tags: tinted fill, ink-strength text (≥4.5:1 on the tint). */
+.wl-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:650;white-space:nowrap;background:var(--wl-chip);color:var(--wl-muted)}
+.wl-pill:is(.proxy,.direct,.reject){background:color-mix(in srgb,var(--wl-c) 12%,transparent);color:var(--wl-c-ink)}
+.wl-tag{display:inline-block;font-size:11px;font-weight:700;padding:0 5px;border-radius:6px;margin-left:5px;background:var(--wl-chip);color:var(--wl-muted)}
+.wl-tag:is(.proxy,.reject){color:var(--wl-c-ink);background:color-mix(in srgb,var(--wl-c) 11%,transparent)}
+/* Segmented control and tab bar: one indicator slides (snap) under the active item. */
+.wl-seg{position:relative;display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--wl-canvas);border:1px solid var(--wl-hairline);max-width:100%}
+.wl-seg>button,.wl-seg>a{position:relative;z-index:1;border:0;background:transparent;color:var(--wl-muted);font:600 12px/1.4 inherit;padding:5px 11px;border-radius:7px;cursor:pointer;min-height:0;text-decoration:none;white-space:nowrap;transition:color var(--jn-tap-ms) var(--jn-tap)}
+.wl-seg>button:hover,.wl-seg>a:hover{color:var(--wl-ink)}
+.wl-seg>.active,.wl-seg>[aria-selected="true"],.wl-seg>[aria-current="page"]{color:var(--wl-c-ink,var(--wl-ink))}
+.wl-seg-ind{position:absolute;left:0;top:3px;bottom:3px;width:0;border-radius:7px;background:var(--wl-panel);box-shadow:0 1px 2px rgba(17,19,23,.08),0 0 0 1px var(--wl-hairline);pointer-events:none;transition:transform var(--jn-snap-ms) var(--jn-snap),opacity var(--jn-fade-ms) ease-out}
+.wl-tabs{padding:3.5px;border-radius:14px}
+.wl-tabs>a,.wl-tabs>button{font-size:13px;padding:6px 16px;border-radius:10px}
+.wl-tabs .wl-seg-ind{top:3.5px;bottom:3.5px;border-radius:10px;view-transition-name:wl-tab}
+/* Labels get their own transition groups so they paint above the sliding indicator during a view transition. */
+.wl-tabs>:nth-child(2){view-transition-name:wl-t1}.wl-tabs>:nth-child(3){view-transition-name:wl-t2}.wl-tabs>:nth-child(4){view-transition-name:wl-t3}.wl-tabs>:nth-child(5){view-transition-name:wl-t4}
+/* ① Signal board. Two identical faces: ink on panel, white on the signal flood. The flood is a circle centred on the power button (--jn-cx/cy) whose radius --jn-r reaches the farthest corner. */
+.wl-hero{position:relative;overflow:hidden;min-height:240px;padding:0;border-radius:28px;background:var(--wl-panel);border:1px solid var(--wl-hairline);box-shadow:var(--wl-shadow);isolation:isolate}
+.wl-face{position:absolute;inset:0;padding:20px 20px 18px;display:flex;flex-direction:column;justify-content:space-between;color:var(--wl-ink)}
+.wl-face>*{position:relative}
+.wl-face.signal{color:#fff;background:linear-gradient(180deg,color-mix(in srgb,var(--wl-sig-top) 30%,var(--wl-sig-bot)),var(--wl-sig-bot));clip-path:circle(0 at var(--jn-cx,calc(100% - 43px)) var(--jn-cy,43px));transition:clip-path var(--jn-drain-ms) var(--jn-drain) .3s}
+.wl-hero.on .wl-face.signal{clip-path:circle(var(--jn-r,150%) at var(--jn-cx,calc(100% - 43px)) var(--jn-cy,43px));transition:clip-path var(--jn-flood-ms) var(--jn-flood)}
+.wl-hero-lines{position:absolute!important;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:#fff;stroke-width:4.5;stroke-linecap:round}
+.wl-hero-lines path{stroke-dasharray:1 1;stroke-dashoffset:1;transition:stroke-dashoffset 0s .9s}
+.wl-hero.on .wl-hero-lines path{stroke-dashoffset:0;transition:stroke-dashoffset var(--jn-glide-ms) var(--jn-glide) .25s}
+.wl-hero.on .wl-hero-lines path+path{transition-delay:.33s}
+.wl-hero.on .wl-hero-lines path+path+path{transition-delay:.41s}
+.wl-hero-top{display:flex;align-items:center;min-height:46px;padding-right:58px;font-size:13px;font-weight:650}
+.wl-dot{position:relative;width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block;margin-right:8px;opacity:.45;flex-shrink:0}
+.wl-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:currentColor;opacity:0}
+.wl-hero.on .wl-dot{opacity:1}
+.wl-hero.on .wl-dot::after{animation:wl-breathe 4s ease-out infinite}
+.wl-uptime{opacity:.82;margin-left:8px;font-weight:550;transition:opacity var(--jn-fade-ms) ease-out}
+.wl-hero:not(.on) .wl-uptime{opacity:0}
+.wl-hero-cap{font-size:12px;opacity:.82;font-weight:600}
+.wl-face.signal .wl-hero-cap,.wl-face.signal .wl-sub{opacity:1;color:rgba(255,255,255,.9)}
+.wl-hero-name{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wl-hero-name.compact{font-size:22px}
+.wl-hero-foot{display:grid;margin-top:10px}
+.wl-foot,.wl-hero-hint{grid-area:1/1;min-height:46px;transition:opacity var(--jn-fade-ms) ease-out}
+.wl-foot{display:flex;align-items:flex-end;gap:14px}
+.wl-hero-hint{display:flex;align-items:flex-end;font-size:13px;line-height:1.5;color:var(--wl-muted)}
+.wl-face.signal .wl-hero-hint{color:inherit}
+.wl-hero:not(.on) .wl-foot,.wl-hero.on .wl-hero-hint{opacity:0;pointer-events:none}
+.wl-hero.on .wl-foot{transition-delay:.6s}
+.wl-ttfb{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.wl-bars{flex:1;width:100%;min-width:0;height:42px;display:block}
+.wl-power{position:absolute;top:20px;right:20px;z-index:3;width:46px;height:46px;min-height:0;padding:0;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:var(--wl-on-accent);background:var(--wl-proxy);--wl-ring:var(--wl-proxy);transition:transform var(--jn-tap-ms) var(--jn-tap),opacity var(--jn-fade-ms) ease-out}
+.wl-power::before{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3);opacity:0;transition:opacity var(--jn-glide-ms) ease-out}
+.wl-power svg{position:relative;width:22px;height:22px}
+.wl-power:hover{transform:scale(1.04)}
+.wl-power:active{transform:scale(.92)}
+.wl-hero.on .wl-power{color:#fff;background:transparent;--wl-ring:#fff}
+.wl-hero.on .wl-power::before{opacity:1}
+.wl-power:disabled{cursor:default;opacity:.55;transform:none}
+.wl-power.busy::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent;border-top-color:var(--wl-ring);animation:wl-spin .8s linear infinite}
+/* ②③ Switchyard: canvas tracks + DOM labels (counts roll). */
+.wl-yard{position:relative;width:100%;height:198px}
+.wl-yard canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wl-yard-lab{position:absolute;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:baseline;line-height:1.3}
+.wl-yard-lab b{font-size:12px;font-weight:700;color:var(--wl-c-ink);transition:color var(--jn-snap-ms) ease-out}
+.wl-yard-lab .c{font-size:17px;font-weight:700;letter-spacing:-.02em;justify-self:end;transition:opacity var(--jn-snap-ms) ease-out}
+.wl-yard-lab .s,.wl-yard-lab .p{font-size:11px;color:var(--wl-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wl-yard-lab .p{justify-self:end}
+.wl-yard-lab.off b{color:var(--wl-muted)}
+.wl-yard-lab.off .c{opacity:.45}
+.wl-yard-cap{position:absolute;font-size:11px;font-weight:600;color:var(--wl-muted);white-space:nowrap;transform:translateX(-50%)}
+.wl-yard-cap:first-of-type{transform:translateX(-7px)}
+/* ④ Exit line: stations on one proxy-coloured line; a probe light visits them. */
+.wl-line{position:relative;display:flex;flex-direction:column;padding-left:26px}
+.wl-line::before{content:"";position:absolute;left:10px;top:20px;bottom:20px;width:4.5px;border-radius:3px;background:var(--wl-proxy)}
+.wl-stop{position:relative;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:10px;background:transparent;color:var(--wl-ink);font:inherit;font-size:13px;text-align:left;cursor:pointer;min-height:0;transition:background-color var(--jn-tap-ms) ease-out}
+.wl-stop:hover{background:var(--wl-chip)}
+.wl-stop.origin{cursor:default}
+.wl-stop.origin:hover{background:transparent}
+.wl-stop::before,.wl-stop::after{content:"";position:absolute;left:-20.25px;top:50%;width:13px;height:13px;margin-top:-6.5px;box-sizing:border-box;border-radius:50%}
+.wl-stop::before{background:var(--wl-panel);border:3.5px solid var(--wl-proxy);transition:transform var(--jn-snap-ms) var(--jn-snap),background-color var(--jn-snap-ms) ease-out}
+.wl-stop::after{border:2px solid var(--wl-proxy);opacity:0}
+.wl-stop.origin::before{border-color:var(--wl-trunk);border-radius:4px}
+.wl-stop.current::before{background:var(--wl-proxy);transform:scale(1.15)}
+.wl-stop.timeout::before{border-style:dashed;border-color:var(--wl-reject)}
+.wl-stop.ping::after{animation:wl-ping .42s ease-out}
+.wl-stop-name{display:flex;align-items:center;gap:8px;min-width:0}
+.wl-stop-name>span:first-child{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wl-stop-name .wl-sub{margin:0}
+.wl-stop-ms{font:700 12px var(--wl-mono);flex-shrink:0}
+.wl-stop.timeout .wl-stop-ms{color:var(--wl-reject-ink)}
+.wl-probe-dot{position:absolute;left:8px;top:0;width:8.5px;height:8.5px;border-radius:50%;background:var(--wl-spark);box-shadow:0 0 0 3px var(--wl-proxy);opacity:0;pointer-events:none;transition:opacity var(--jn-fade-ms) ease-out}
+.wl-probe-dot.on{opacity:1}
+.wl-probe{height:3px;border-radius:2px;background:var(--wl-hairline);overflow:hidden;margin:-6px 0 10px;opacity:0;transition:opacity var(--jn-fade-ms) ease-out}
+.wl-probe.show{opacity:1}
+.wl-probe>div{height:100%;width:100%;background:var(--wl-proxy);transform-origin:left;transform:scaleX(0);transition:transform .24s ease-out}
+/* ⑤ Trace itinerary: rails are scaled in, stations appear at a 45ms cadence (delays set by Junction.itinerary). */
+.wl-itin{position:relative;padding-left:26px;margin:8px 0 4px}
+.wl-itin::before,.wl-itin::after,.wl-it-run{content:"";position:absolute;left:10px;width:4.5px;border-radius:3px;transform-origin:top;transition:transform var(--jn-glide-ms) var(--jn-glide)}
+.wl-itin::before{top:var(--y0);height:var(--h0);background:var(--wl-trunk);transition-duration:var(--d0);transition-timing-function:linear}
+.wl-it-run{top:var(--y1);height:var(--h1);background:var(--wl-c,var(--wl-trunk))}
+.wl-itin::after{top:var(--y2);height:var(--h2);background:var(--wl-rail);transition-delay:.6s}
+.wl-it-stop{position:relative;padding:6px 0;font-size:13px;transition:opacity var(--jn-glide-ms) var(--jn-glide),transform var(--jn-glide-ms) var(--jn-glide)}
+.wl-it-stop.rest{opacity:.6}
+.wl-it-dot{position:absolute;left:-20.25px;top:50%;width:13px;height:13px;margin-top:-6.5px;box-sizing:border-box;border-radius:50%;background:var(--wl-panel);border:3.5px solid var(--wl-trunk);z-index:1;transition:transform var(--jn-snap-ms) var(--jn-snap)}
+.wl-it-stop:is(.hit,.exit) .wl-it-dot{border-color:var(--wl-c,var(--wl-trunk))}
+.wl-it-stop.origin .wl-it-dot{border-radius:4px}
+.wl-it-stop:is(.miss,.rest) .wl-it-dot{left:-18.25px;width:9px;height:3px;margin-top:-1.5px;border:0;border-radius:2px;background:var(--wl-muted)}
+.wl-it-stop.exit.reject .wl-it-dot{left:-25.25px;width:18px;height:4.5px;margin-top:-2.25px;border:0;border-radius:2px;background:var(--wl-reject)}
+.wl-it-body{min-width:0;overflow-wrap:anywhere}
+.wl-it-body .wl-sub{margin:1px 0 0}
+.wl-itin.pre::before,.wl-itin.pre::after,.wl-itin.pre .wl-it-run{transform:scaleY(0)}
+.wl-itin.pre .wl-it-stop{opacity:0;transform:translateX(-6px)}
+.wl-itin.pre .wl-it-stop.hit .wl-it-dot{transform:scale(.3)}
+.wl-itin.pre .wl-it-stop.hit{transform:none}
+@keyframes wl-breathe{0%{transform:scale(1);opacity:.5}70%,100%{transform:scale(2.5);opacity:0}}
+@keyframes wl-ping{from{transform:scale(1);opacity:.7}to{transform:scale(2.4);opacity:0}}
+@keyframes wl-spin{to{transform:rotate(360deg)}}
+@keyframes wl-indet{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+/* ⑨ Page changes: the WebUI's same-document view transitions morph the tab indicator. LuCI pages opt out of cross-document transitions (the stylesheet is injected after first paint, so Chrome aborts them); its indicator slides in from the previous tab instead. */
+::view-transition-group(wl-tab){animation-duration:var(--jn-snap-ms,480ms);animation-timing-function:var(--jn-snap,ease-out)}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.15s}
+@media (prefers-reduced-motion:reduce){
+.wl-root *,.wl-root *::before,.wl-root *::after{animation:none!important;transition-property:opacity!important;transition-duration:.15s!important;transition-delay:0s!important}
+.wl-root .wl-face.signal{clip-path:none;opacity:0}
+.wl-root .wl-hero.on .wl-face.signal{opacity:1}
+.wl-root .wl-hero-lines path{stroke-dashoffset:0}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+/* ==== junction:canonical end ==== */
+/* WebUI-only names → Junction tokens (values live in the canonical block above). */
+body.wl-root{--proxy:var(--wl-proxy);--direct:var(--wl-direct);--reject:var(--wl-reject);--mid:var(--wl-caution-ink);--ink:var(--wl-ink);--muted:var(--wl-muted);--faint:var(--wl-muted);--trunk:var(--wl-trunk);--rail:var(--wl-rail);--canvas:var(--wl-canvas);--panel:var(--wl-panel);--sunken:var(--wl-raised);--hairline:var(--wl-hairline);--chip:var(--wl-chip);--on-accent:var(--wl-on-accent);--shadow:var(--wl-shadow);--warn-bg:color-mix(in srgb,var(--wl-caution) 13%,transparent);--warn-fg:var(--wl-caution-ink);--err-bg:color-mix(in srgb,var(--wl-reject) 12%,transparent);--err-fg:var(--wl-reject-ink);--fn:#7C3AED;--radius:20px;--ease:cubic-bezier(.2,.8,.3,1);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Noto Sans SC",system-ui,sans-serif;--mono:var(--wl-mono)}
+@media(prefers-color-scheme:dark){body.wl-root{--fn:#C3A6FF}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:var(--font);background:var(--canvas);color:var(--ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,input,select,textarea{font-family:inherit;color:inherit}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--proxy) 70%,transparent);outline-offset:2px}
+/* Topbar & sliding tabs */
+.topbar{position:sticky;top:0;z-index:20;backdrop-filter:saturate(1.4) blur(18px);-webkit-backdrop-filter:saturate(1.4) blur(18px);background:color-mix(in srgb,var(--panel) 80%,transparent);border-bottom:1px solid var(--hairline)}
+.topbar-in{max-width:1120px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:15.5px;letter-spacing:-.25px;min-width:0}
+.brand-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:var(--faint);box-shadow:0 0 0 3.5px color-mix(in srgb,var(--faint) 22%,transparent);transition:background .3s var(--ease),box-shadow .3s var(--ease)}
+.brand-dot.on{background:var(--direct);box-shadow:0 0 0 3.5px color-mix(in srgb,var(--direct) 22%,transparent)}
+.brand-dot.off{background:var(--reject);box-shadow:0 0 0 3.5px color-mix(in srgb,var(--reject) 22%,transparent)}
+.brand-sub{font-size:11.5px;font-weight:600;color:var(--muted);padding:2px 8px;border-radius:99px;background:var(--chip);white-space:nowrap}
+.demo-chip{display:inline-flex;align-items:center;gap:6px;border:1px dashed color-mix(in srgb,var(--mid) 55%,transparent);background:transparent;color:var(--mid);font:650 11.5px var(--font);padding:2px 9px;border-radius:99px;cursor:default}
+.demo-chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.demo-chip.paused{color:var(--muted);border-color:var(--hairline)}
+.demo-chip.paused i{animation:none;opacity:.6}
+.tabs{margin-left:auto}
+.page.active{display:flex}
+.page.fade{animation:wl-fade .15s ease-out}
+@keyframes wl-fade{from{opacity:0}}
+/* Layout */
+.wrap{max-width:1120px;margin:0 auto;padding:18px 20px 40px}
+.page{display:none;gap:16px;flex-direction:column}
+.grid2{display:grid;grid-template-columns:minmax(310px,376px) 1fr;gap:16px;align-items:stretch}
+.grid2eq{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:900px){.grid2,.grid2eq{grid-template-columns:1fr}.grid4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.tabs{margin-left:0;width:100%}.wl-tabs>.tab{flex:1;padding:6px 0}.wrap{padding:14px 14px 32px}.topbar-in{padding:10px 14px}}
+.panel{background:var(--panel);border:1px solid var(--hairline);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);min-width:0}
+/* Buttons & inputs */
+.btn{position:relative;border:1px solid var(--hairline);background:var(--panel);color:var(--ink);font:600 12.5px var(--font);padding:6.5px 12px;border-radius:10px;cursor:pointer;transition:transform .14s var(--ease),border-color .16s var(--ease),color .16s var(--ease),background .16s var(--ease),opacity .16s;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.btn:hover{border-color:color-mix(in srgb,var(--proxy) 50%,transparent);color:var(--proxy)}
+.btn:active{transform:scale(.975)}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.btn:disabled:hover{border-color:var(--hairline);color:var(--ink)}
+.btn.primary{background:var(--proxy);border-color:var(--proxy);color:var(--on-accent)}
+.btn.primary:hover{filter:brightness(1.07);color:var(--on-accent)}
+.btn.primary:disabled:hover{filter:none;color:var(--on-accent);border-color:var(--proxy)}
+.btn.sm{padding:5px 10px;font-size:12px;border-radius:9px}
+.btn.xs{padding:3px 8px;font-size:11.5px;border-radius:7px}
+.btn.busy{color:transparent!important}
+.btn.busy::after{content:"";position:absolute;inset:0;margin:auto;width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-color:var(--muted) transparent var(--muted) transparent;animation:spin .7s linear infinite}
+.btn.primary.busy::after{border-color:var(--on-accent) transparent var(--on-accent) transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px 12px;margin-bottom:14px;flex-wrap:wrap}
+.sec-title{font-size:15px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.sec-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.dirty{font-size:11px;font-weight:650;color:var(--mid);background:var(--warn-bg);padding:1.5px 7px;border-radius:99px;letter-spacing:0}
+.metric{padding:13px 15px;border-radius:16px;background:var(--panel);border:1px solid var(--hairline);box-shadow:var(--shadow);min-width:0}
+.metric-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.metric-v{font-size:22px;font-weight:700;margin-top:4px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.metric-s{font-size:11.5px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.banner{padding:11px 14px;border-radius:14px;font-size:12.5px;display:flex;align-items:flex-start;gap:8px;line-height:1.5}
+.banner.warn{background:var(--warn-bg);color:var(--warn-fg)}
+.banner.err{background:var(--err-bg);color:var(--err-fg)}
+.banner.ok{background:color-mix(in srgb,var(--direct) 12%,transparent);color:var(--direct)}
+.banner ul{margin:6px 0 0 16px;padding:0}
+.linkish{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:650;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pill:is(.proxy,.direct,.reject){background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c)}
+.pill.muted{background:var(--chip);color:var(--muted)}
+.pill.warn{background:var(--warn-bg);color:var(--warn-fg)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:0 5px;border-radius:6px;margin-left:5px;vertical-align:1px;background:var(--chip);color:var(--muted);letter-spacing:.2px}
+.tag:is(.proxy,.reject){color:var(--c);background:color-mix(in srgb,var(--c) 11%,transparent)}
+/* Decision colour: one variable drives pills, tags, itinerary dots and active segments. */
+.proxy{--c:var(--wl-proxy-ink)}.direct{--c:var(--wl-direct-ink)}.reject{--c:var(--wl-reject-ink)}
+.group-grid{display:flex;flex-direction:column;gap:10px}
+.group-tools{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.group-tools .inp{flex:1}
+.group-box{border:1px solid var(--hairline);border-radius:14px;background:var(--sunken);overflow:hidden;transition:border-color .18s var(--ease)}
+.group-box:hover{border-color:color-mix(in srgb,var(--proxy) 32%,transparent)}
+.group-box.open{border-color:color-mix(in srgb,var(--proxy) 45%,transparent);background:var(--panel)}
+.group-head{width:100%;border:0;background:transparent;color:var(--ink);text-align:left;padding:11px 13px;cursor:pointer;display:flex;flex-direction:column;gap:5px}
+.group-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;font-weight:700;font-size:13.5px}
+.group-meta{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.group-cnt{font:600 11px var(--mono);color:var(--faint)}
+.group-chev{display:inline-block;width:6.5px;height:6.5px;margin-left:3px;border-right:1.8px solid var(--muted);border-bottom:1.8px solid var(--muted);transform:rotate(-45deg);transition:transform .2s var(--ease),border-color .18s var(--ease)}
+.group-box.open .group-chev{transform:rotate(45deg);border-color:var(--proxy)}
+.group-cur{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:0;width:100%}
+.group-cur-main{color:var(--proxy);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-cur-leaf{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.group-cur-ms{font:650 11.5px var(--mono);margin-left:auto;flex-shrink:0}
+.group-body{display:none;padding:0 13px 13px;border-top:1px solid var(--hairline)}
+.group-box.open .group-body{display:block}
+.choice-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;max-height:260px;overflow-y:auto;padding-right:2px}
+.chip-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--hairline);background:var(--panel);color:var(--ink);font:600 12px var(--font);padding:4.5px 10px;border-radius:99px;cursor:pointer;transition:background .18s var(--ease),color .18s var(--ease),border-color .18s var(--ease),transform .12s var(--ease)}
+.chip-btn:hover{border-color:color-mix(in srgb,var(--proxy) 45%,transparent)}
+.chip-btn:active{transform:scale(.96)}
+.chip-btn.active{background:var(--proxy);border-color:var(--proxy);color:var(--on-accent)}
+.chip-ms{font:600 10.5px var(--mono);opacity:.85}
+.chip-btn.active .chip-ms{color:inherit;opacity:.8}
+/* Code editor */
+.editor{display:flex;height:clamp(300px,56vh,720px);background:var(--sunken);border:1px solid var(--hairline);border-radius:13px;overflow:hidden;transition:border-color .18s var(--ease)}
+.editor:focus-within{border-color:color-mix(in srgb,var(--proxy) 65%,transparent)}
+.gutter{margin:0;padding:12px 8px 60px 10px;min-width:3.4em;text-align:right;font:12px/1.58 var(--mono);color:var(--faint);user-select:none;overflow:hidden;border-right:1px solid var(--hairline);white-space:pre}
+.gutter b{color:var(--err-fg);font-weight:700}
+.code-wrap{position:relative;flex:1;min-width:0}
+.code-wrap textarea,.hl{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;outline:0;font:12px/1.58 var(--mono);padding:12px;white-space:pre;tab-size:2;letter-spacing:0;font-variant-ligatures:none}
+.code-wrap textarea{resize:none;background:transparent;overflow:auto;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--ink)}
+.code-wrap textarea::placeholder{color:var(--faint);-webkit-text-fill-color:var(--faint)}
+.code-wrap textarea::selection{background:color-mix(in srgb,var(--proxy) 26%,transparent)}
+.hl{overflow:hidden;pointer-events:none;color:var(--ink);padding-bottom:60px}
+.t-k{color:var(--proxy)}.t-c{color:var(--faint)}.t-s,.t-p{color:var(--proxy)}.t-a{color:var(--mid)}.t-o{color:var(--muted)}
+.t-d{color:var(--direct)}.t-r{color:var(--reject)}.t-f{color:var(--fn)}
+.t-err{text-decoration:underline wavy var(--reject);text-underline-offset:3px}
+textarea.code,pre.code{width:100%;font:12px/1.58 var(--mono);background:var(--sunken);color:var(--ink);border:1px solid var(--hairline);border-radius:13px;padding:12px;resize:vertical;outline:0;transition:border-color .18s var(--ease)}
+textarea.code:focus{border-color:color-mix(in srgb,var(--proxy) 65%,transparent)}
+pre.code{overflow:auto;max-height:380px;margin:0;white-space:pre}
+.kbd-hint{font-size:11.5px;color:var(--faint);margin-top:8px}
+kbd{font:600 10.5px var(--mono);padding:1px 5px;border-radius:5px;border:1px solid var(--hairline);background:var(--panel);color:var(--muted)}
+input.inp,select.inp{font:500 12.5px var(--font);background:var(--sunken);color:var(--ink);border:1px solid var(--hairline);border-radius:10px;padding:7px 10px;outline:none;transition:border-color .18s var(--ease),background .18s var(--ease);min-width:0}
+input.inp:focus,select.inp:focus{border-color:color-mix(in srgb,var(--proxy) 65%,transparent);background:var(--panel)}
+.search{position:relative;display:flex}
+.search input{width:230px;padding-right:30px}
+.search kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none}
+.search input:focus+kbd{display:none}
+@media(max-width:640px){.search,.search input{width:100%}.search{flex:1}}
+/* Switch */
+.switch{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;user-select:none}
+.switch input{appearance:none;-webkit-appearance:none;width:36px;height:21px;border-radius:99px;background:var(--rail);position:relative;cursor:pointer;transition:background .22s var(--ease);flex-shrink:0;margin:0}
+.switch input::after{content:"";position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .26s var(--ease)}
+.switch input:checked{background:var(--proxy)}
+.switch input:checked::after{transform:translateX(15px)}
+/* Flows table */
+.table-scroll{overflow:auto;margin:0 -6px}
+table.flows{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:auto}
+table.flows th{text-align:left;font-size:11px;color:var(--muted);font-weight:650;padding:7px 8px;border-bottom:1px solid var(--hairline);white-space:nowrap}
+table.flows td{padding:8px 8px;border-bottom:1px solid var(--hairline);vertical-align:middle}
+table.flows tr:last-child td{border-bottom:0}
+table.flows tbody tr:hover td{background:var(--chip)}
+table.flows .num{text-align:right;white-space:nowrap}
+.tgt{font-family:var(--mono);font-size:12px;cursor:pointer;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tgt:hover .host{text-decoration:underline;text-underline-offset:2px}
+.net{color:var(--faint);margin-left:4px}
+.route{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+.via{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.via::after{content:"›";margin-left:6px;color:var(--faint)}
+.src{color:var(--muted);white-space:nowrap}
+.row-acts{display:flex;gap:4px;justify-content:flex-end;opacity:0;transition:opacity .16s var(--ease)}
+table.flows tr:hover .row-acts,.row-acts:focus-within{opacity:1}
+@media(hover:none){.col-acts{display:none}}
+@media(max-width:640px){.col-src{display:none}.tgt{max-width:170px}.via{display:none}}
+.empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:12.5px}
+.trace-drawer{margin:0 0 14px;padding:13px 15px;border-radius:15px;background:var(--sunken);border:1px solid var(--hairline)}
+.trace-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mono{font-family:var(--mono);font-size:12px}
+/* Subscription cards */
+.sub-head{display:flex;align-items:center;gap:11px}
+.sub-icon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;background:var(--proxy);color:var(--on-accent)}
+.sub-icon svg{width:18px;height:18px}
+.sub-titles{flex:1;min-width:0}
+.sub-titles .sec-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub-desc{margin:10px 0 12px;font-size:12.5px;line-height:1.6;color:var(--muted);max-width:62em}
+.sub-form{display:flex;gap:8px;flex-wrap:wrap}
+.sub-form input{flex:1;min-width:220px}
+.sub-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}
+.sub-stat b{display:block;font-size:19px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.sub-stat span{font-size:11.5px;color:var(--muted)}
+.sub-usage{margin-top:10px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sub-usage .bar{height:5px;border-radius:3px;background:var(--chip);overflow:hidden;margin-top:6px}
+.sub-usage .bar i{display:block;height:100%;border-radius:3px;background:var(--proxy);transition:width .6s var(--ease)}
+.sub-usage .bar i.hot{background:var(--reject)}
+.sub-note{margin-top:10px;font-size:12px;line-height:1.5}
+.sub-note.bad{color:var(--err-fg)}
+.sub-note.mid{color:var(--warn-fg)}
+.sub-paste{font-size:12px;color:var(--muted)}
+.sub-auto{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline)}
+.sub-auto select{padding:5px 8px}
+.sub-progress{height:3px;border-radius:2px;background:var(--hairline);overflow:hidden;margin-top:12px}
+.sub-progress i{display:block;height:100%;width:40%;border-radius:2px;background:var(--proxy);animation:indet 1.1s var(--ease) infinite}
+@keyframes indet{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer}
+.menu summary::-webkit-details-marker{display:none}
+.menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:150px;padding:5px;border-radius:12px;background:var(--panel);border:1px solid var(--hairline);box-shadow:0 10px 30px rgba(0,0,0,.16);display:flex;flex-direction:column;animation:pageIn .16s var(--ease)}
+.menu-pop button{border:0;background:transparent;text-align:left;font:600 12.5px var(--font);padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.menu-pop button:hover{background:var(--chip)}
+.menu-pop button.danger{color:var(--reject)}
+/* Settings */
+.field-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(max-width:700px){.field-grid{grid-template-columns:1fr}}
+.field{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--sunken);border:1px solid var(--hairline);min-width:0}
+.field label{font-size:12px;font-weight:650;color:var(--muted)}
+.toggles{display:flex;flex-wrap:wrap;gap:12px 22px;margin-bottom:16px}
+.drawer{border:1px solid var(--hairline);border-radius:16px;background:var(--panel);overflow:hidden}
+.drawer summary{padding:14px 18px;font-size:13.5px;font-weight:700;cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;user-select:none}
+.drawer summary::-webkit-details-marker{display:none}
+.drawer summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px);transition:transform .25s var(--ease);flex-shrink:0}
+.drawer[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.drawer summary .sec-sub{font-weight:500;margin:0 0 0 auto}
+.drawer-body{padding:14px 18px 18px;border-top:1px solid var(--hairline)}
+.doc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.doc-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--sunken);border:1px solid var(--hairline);font-size:12.5px;min-width:0}
+.doc-item i{width:7px;height:7px;border-radius:50%;margin-top:6px;flex-shrink:0;background:var(--direct)}
+.doc-item.bad i{background:var(--reject)}
+.doc-item.warn i{background:var(--wl-caution)}
+.doc-item.multi .sec-sub{white-space:normal;overflow-wrap:anywhere}
+.doc-fix{margin-top:4px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.doc-btn{margin-top:6px}
+.tune-foot{margin-top:12px;font-size:13px;line-height:1.6}
+.tune-list{margin:0 0 8px 18px;padding:0;list-style:none;line-height:1.7;overflow-wrap:anywhere}
+.tune-list li.bad,.tune-foot .bad{color:var(--err-fg)}
+.doc-item div{min-width:0}
+.doc-item .sec-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.toast{position:fixed;bottom:20px;left:50%;z-index:50;max-width:min(560px,calc(100vw - 32px));background:var(--ink);color:var(--panel);padding:9px 15px;border-radius:11px;font-size:12.5px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.22);opacity:0;transform:translate(-50%,8px) scale(.98);transition:opacity .2s var(--ease),transform .24s var(--ease);pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:#C8323A;color:#fff}
+.wf-kpis{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:10px;font-size:12px;color:var(--muted)}
+.wf-kpis strong{color:var(--ink);font-family:var(--mono);font-weight:700;margin-left:4px}
+.wf-bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--chip);min-width:110px}
+.wf-bar i{display:block;height:100%}
+.wf-bar .s-dec{background:var(--faint)}
+.wf-bar .s-dial{background:var(--trunk)}
+.wf-bar .s-orig{background:var(--proxy)}
+.wf-bar .s-dir{background:var(--direct)}
+.wf-legend{display:flex;gap:10px;font-size:11px;color:var(--muted)}
+.wf-legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.wf-legend .l-dec::before{background:var(--faint)}
+.wf-legend .l-dial::before{background:var(--trunk)}
+.wf-legend .l-orig::before{background:var(--proxy)}
+.brand{font-size:20px}.panel,.metric,.wl-hero{border-radius:17px;box-shadow:none}
+.wl-hero .wl-face.signal{display:none}.wl-hero.on .wl-dot{background:var(--direct)}
+.wl-hero.on .wl-power{background:var(--proxy);color:var(--wl-on-accent)}
+.wl-hero .wl-hero-name{margin-right:86px;font-size:20px}
+#city{position:absolute;right:16px;top:44%;width:80px;aspect-ratio:184/96;background:url(/atlas.webp?v=1) 0 0/800% 1800%;background-position:var(--x) calc(var(--y) + var(--wl-night)*52.941176%);border-radius:8px;z-index:1}
+#city:not([style]){display:none}
+.wl-tabs.wl-seg{background:none;border:none}.wl-tabs .wl-seg-ind{height:2px;top:auto;background:var(--proxy)}
+.wl-tabs .tab[aria-selected=true]{color:var(--proxy)}
+</style>
+</head>
+<body class="wl-root">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <svg viewBox="152 152 720 720" width="20" height="20" aria-hidden="true" style="flex:0 0 auto;display:block;border-radius:4px"><path d="M154.23 472 L300.59 472 A200 200 0 0 0 442.01 413.42 L501.42 354.01 A280 280 0 0 1 699.41 272 L780.33 272 A360 360 0 0 0 154.23 472 Z" fill="currentColor"/><path d="M444.81 512 A280 280 0 0 0 498.58 469.99 L557.99 410.58 A200 200 0 0 1 699.41 352 L834.49 352 A360 360 0 0 1 834.49 672 L699.41 672 A200 200 0 0 1 557.99 613.42 L498.58 554.01 A280 280 0 0 0 444.81 512 Z" fill="currentColor"/><path d="M154.23 552 L300.59 552 A200 200 0 0 1 442.01 610.58 L501.42 669.99 A280 280 0 0 0 699.41 752 L780.33 752 A360 360 0 0 1 154.23 552 Z" fill="currentColor"/></svg>
+      <span class="brand-dot" id="brandDot"></span>
+      <span>Lave</span>
+      <span class="brand-sub" id="hdrMeta">OpenWrt</span>
+      <span class="demo-chip" id="btnDemoBadge" hidden title="演示模式：流量为模拟数据，总开关控制模拟流量"><i></i><span>演示</span></span>
+    </div>
+    <nav class="tabs wl-seg wl-tabs" id="tabBar" role="tablist">
+      <span class="wl-seg-ind" id="tabThumb" aria-hidden="true"></span>
+      <button class="tab" role="tab" aria-selected="true" data-tab="overview">总览</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="exits">出口</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="rules">规则</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="settings">设置</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="authBar" class="panel" hidden style="margin-bottom:16px">
+    <form class="row" id="authForm" style="justify-content:space-between">
+      <div><div class="sec-title">需要 API 密钥</div><div class="sec-sub">输入路由器 api_secret 解锁控制面板</div></div>
+      <div class="row">
+        <input class="inp" type="password" id="tokenInput" placeholder="输入密钥" autocomplete="current-password">
+        <button class="btn primary sm" type="submit">解锁</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 1. 总览：主出口 + 道岔 + 指标 + 请求记录/行程追踪 -->
+  <section class="page active" id="page-overview">
+    <div id="warnBanner" class="banner warn" hidden></div>
+    <div class="grid2">
+      <div class="wl-hero" id="hero"><i id="city" aria-hidden="true"></i>
+        <div class="wl-face plain">
+          <div class="wl-hero-top"><span class="wl-dot"></span><span data-k="status">连接中…</span><span class="wl-uptime" data-k="uptime"></span></div>
+          <div style="margin:10px 0 4px;min-width:0">
+            <div class="wl-hero-cap" data-k="cap">当前主出口</div>
+            <div class="wl-hero-name" data-k="exit">—</div>
+            <div class="wl-sub" data-k="sub">—</div>
+          </div>
+          <div class="wl-hero-foot">
+            <div class="wl-foot"><div><div class="wl-hero-cap">首字节时延</div><div><span class="wl-ttfb" data-k="ttfb">—</span><span style="font-size:13px;opacity:.85;margin-left:2px">ms</span></div></div><canvas class="wl-bars" aria-hidden="true"></canvas></div>
+            <div class="wl-hero-hint" data-k="hint">接通后，局域网设备的流量会按道岔表分别驶向代理、直连或拒绝。</div>
+          </div>
+        </div>
+        <button class="wl-power" id="btnPower" aria-pressed="false" aria-label="接通线路" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <div><div class="sec-title">流量路径</div><div class="sec-sub" id="yardCaption">按规则逐条匹配</div></div>
+          <div class="row">
+            <button class="pill proxy" id="btnUnpinNode" hidden style="border:0;cursor:pointer" title="取消锁定，回到按规则分流">已锁定 ×</button>
+            <div class="wl-seg" id="modeSeg" role="radiogroup" aria-label="分流模式">
+              <button data-mode="rules" class="active">规则</button>
+              <button data-mode="proxy" class="proxy">全局</button>
+              <button data-mode="direct" class="direct">直连</button>
+            </div>
+          </div>
+        </div>
+        <div class="wl-yard" id="yardBox"><canvas id="yardCanvas" role="img" aria-label="代理 / 直连 / 拒绝 三路分流图"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid4">
+      <div class="metric"><div class="metric-k">实时速率</div><div class="metric-v" id="mSpeed">—</div><div class="metric-s" id="mTotal">↑ 0 B · ↓ 0 B</div></div>
+      <div class="metric"><div class="metric-k">连接池命中</div><div class="metric-v" id="mPool">—</div><div class="metric-s" id="mPoolSub">预热 0 · 回收 0</div></div>
+      <div class="metric"><div class="metric-k">DNS 查询</div><div class="metric-v" id="mDns">0</div><div class="metric-s" id="mDnsSub">Fake-IP 0 · 防泄漏 0</div></div>
+      <div class="metric"><div class="metric-k">活跃连接</div><div class="metric-v" id="mFlows">0</div><div class="metric-s" id="mFlowsSub">TCP 0 · UDP 0</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="sec-head">
+        <div class="row" style="gap:12px">
+          <div class="sec-title">请求记录</div>
+          <div class="wl-seg" id="flowFilterSeg" aria-label="按结果筛选">
+            <button data-f="all" class="active">全部</button>
+            <button data-f="proxy" class="proxy">代理</button>
+            <button data-f="direct" class="direct">直连</button>
+            <button data-f="reject" class="reject">拒绝</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="search">
+            <input class="inp" id="flowSearch" placeholder="筛选域名 · 回车追踪路线" autocomplete="off" spellcheck="false" aria-label="筛选域名，回车追踪路线">
+            <kbd>/</kbd>
+          </div>
+          <button class="btn sm" id="btnPauseFlows" aria-pressed="false">暂停</button>
+          <button class="btn primary sm" id="btnNewFlows" hidden>0 条新请求</button>
+        </div>
+      </div>
+      <div id="traceDrawer" class="trace-drawer" hidden></div>
+      <div class="table-scroll">
+        <table class="flows">
+          <thead><tr><th>目标</th><th>路线</th><th class="col-src">依据</th><th class="num">时延</th><th class="col-acts"></th></tr></thead>
+          <tbody id="flowBody"><tr><td colspan="5" class="empty">等待流量…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <details class="drawer" id="wfDrawer">
+      <summary>TCP 流瀑布图 <span class="sec-sub">判定 / 建连 / 源站耗时 · TCP_INFO</span></summary>
+      <div class="drawer-body">
+        <div class="sec-head" style="margin-bottom:10px">
+          <div class="wf-legend"><span class="l-dec">判定/DNS</span><span class="l-dial">建连/TLS</span><span class="l-orig">源站首字节</span></div>
+          <button class="btn sm" id="btnRefreshWf" type="button">刷新</button>
+        </div>
+        <div class="wf-kpis" id="wfKpis">展开后加载流瀑布数据…</div>
+        <div class="table-scroll">
+          <table class="flows">
+            <thead><tr><th>目标</th><th>来源 / 出口</th><th>阶段分布</th><th class="num">首字节</th><th class="num">TCP RTT / 重传</th></tr></thead>
+            <tbody id="wfBody"><tr><td colspan="5" class="empty">暂无完成 TCP 流</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- 2. 出口：出口线 + 策略组 + 订阅导入 -->
+  <section class="page" id="page-exits">
+    <div class="panel sub-card" id="sub-nodes" data-kind="nodes"></div>
+
+    <div class="grid2eq">
+      <div class="panel">
+        <div class="sec-head">
+          <div><div class="sec-title">出口线</div><div class="sec-sub" id="probeSub">间距即时延 · 点按节点单点锁定</div></div>
+          <div class="row">
+            <button class="btn sm" id="btnPickFast" title="锁定当前时延最低的节点">优选</button>
+            <button class="btn primary sm" id="btnProbe" title="经物理网卡直出并发测速">测速</button>
+          </div>
+        </div>
+        <div class="wl-probe" id="probeBar"><div id="probeFill"></div></div>
+        <div class="wl-line" id="exitList"></div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <div><div class="sec-title">策略组</div><div class="sec-sub" id="groupSub">点击卡片展开切换 · 即时生效并持久化</div></div>
+          <div class="row"><button class="btn sm" id="btnToggleAllGroups" type="button">展开全部</button></div>
+        </div>
+        <div class="group-tools"><input class="inp" id="groupSearch" type="search" placeholder="筛选策略组或节点…"></div>
+        <div class="group-grid" id="groupList"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">智能选路 · 24h × 节点热力图 <span class="pill muted" id="srBadge">静默观测</span></div>
+          <div class="sec-sub" id="srSub">仅接管 url-test 策略组（绝不改动 select 手选组）· 00–23 时无握手首字节时延</div>
+        </div>
+        <div class="row">
+          <label class="switch" title="运行时即时开关静默智能选路（不重启进程、保留 24h 学习模型）"><input type="checkbox" id="chkSmartRouteLive"> 智能选路</label>
+        </div>
+      </div>
+      <div id="srHeatmap" style="overflow-x:auto"></div>
+    </div>
+  </section>
+
+  <!-- 3. 规则：WRL v1 编辑器 + 他家规则导入 -->
+  <section class="page" id="page-rules">
+    <div class="panel sub-card" id="sub-rules" data-kind="rules"></div>
+
+    <div class="panel">
+      <div class="sec-head">
+        <div><div class="sec-title">自定义规则 <span class="dirty" id="wrlDirty" hidden>未应用</span></div><div class="sec-sub">WRL v1 · 优先于订阅规则 · 编译期验错 · 原子热重载</div></div>
+        <div class="row">
+          <label class="switch" title="自动拒绝代理域名的 UDP/443，让 YouTube / Chrome 立即回落 HTTP/2，避免 4K 卡顿"><input type="checkbox" id="chkQuic"> QUIC 秒退 H2</label>
+          <button class="btn sm" id="btnWrlCheck">验错</button>
+          <button class="btn primary sm" id="btnWrlApply">热应用</button>
+        </div>
+      </div>
+      <div class="editor">
+        <pre class="gutter" id="wrlGutter" aria-hidden="true">1</pre>
+        <div class="code-wrap">
+          <pre class="hl" id="wrlHl" aria-hidden="true"></pre>
+          <textarea id="wrlEditor" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="WRL 规则编辑器" placeholder="version 1&#10;rule suffix(openai.com) -> Proxy @dns(fake)&#10;rule suffix(cn) -> direct @dns(direct)&#10;expect api.openai.com:443/tcp -> Proxy"></textarea>
+        </div>
+      </div>
+      <div id="wrlDiag" style="margin-top:10px"></div>
+      <div class="kbd-hint"><kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> 验错 · <kbd>⌘/Ctrl</kbd> + <kbd>S</kbd> 热应用</div>
+    </div>
+
+  </section>
+
+  <!-- 4. 设置：手机协同配对 + 核心网络 + 设备分流 + 高级/防火墙 + 体检 -->
+  <section class="page" id="page-settings">
+    <div class="panel" id="pairCard" style="margin-bottom:14px">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">手机 / Mac 协同配对 <span class="pill muted" id="pairBadge">检查中</span></div>
+          <div class="sec-sub" id="pairSub">扫码或一键配对 iPhone / Mac 版 Lave，实现织渡配置一键下发、总开关遥控与双端路由对比</div>
+        </div>
+        <div class="row">
+          <button class="btn primary sm" id="btnEnableLanPair" hidden>一键开启局域网协同</button>
+          <button class="btn sm" id="btnCopyPairUri" hidden>复制配对链接</button>
+        </div>
+      </div>
+      <div id="pairBody" class="row" style="gap:16px;align-items:center;flex-wrap:wrap"></div>
+    </div>
+
+    <div class="panel" id="routerForm">
+      <div class="sec-head">
+        <div><div class="sec-title">核心网络 <span class="dirty" id="cfgDirty" hidden></span></div><div class="sec-sub">私网、Docker 与 Tailscale 自动绕过；独立 table inet lave，绝不改动系统 fw4 链</div></div>
+        <div class="row">
+          <button class="btn sm" id="btnRevertRouterCfg" hidden>还原</button>
+          <button class="btn primary sm" id="btnSaveRouterCfg" disabled>保存并生效</button>
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label for="rcProxyMode">透明代理模式</label><select class="inp" id="rcProxyMode"><option value="tproxy">TPROXY（推荐 · TCP + UDP）</option><option value="tun">TUN（smoltcp 虚拟网卡）</option><option value="redirect">Redirect（兼容旧内核 · 仅 TCP）</option><option value="mixed">Mixed（仅显式代理端口）</option></select></div>
+        <div class="field"><label for="rcTopology">路由拓扑</label><select class="inp" id="rcTopology"><option value="main_router">主路由</option><option value="side_router">旁路由（自动 LAN 伪装）</option></select></div>
+        <div class="field"><label for="rcDnsMode">DNS 协同</label><select class="inp" id="rcDnsMode"><option value="dnsmasq">dnsmasq 自动接管与还原</option><option value="nft_hijack">nftables 劫持 53 端口</option><option value="mosdns_coop">MosDNS 协同（零环路）</option><option value="disabled">关闭内置 DNS</option></select></div>
+        <div class="field"><label for="rcIpv6Mode">IPv6 策略</label><select class="inp" id="rcIpv6Mode"><option value="filter_aaaa">过滤 AAAA（防泄漏推荐）</option><option value="dual_stack">IPv4 + IPv6 双栈</option><option value="off">仅 IPv4</option></select></div>
+        <div class="field" style="grid-column:1/-1">
+          <label for="rcAclMode">局域网设备分流</label>
+          <select class="inp" id="rcAclMode">
+            <option value="all">代理全部局域网设备</option>
+            <option value="blocklist">黑名单：列表内设备直连（如 NAS / 游戏主机）</option>
+            <option value="allowlist">白名单：仅列表内设备走代理</option>
+          </select>
+          <div id="aclFields" class="field-grid" hidden style="margin-top:4px">
+            <input class="inp" id="rcAclIps" placeholder="设备 IP / CIDR，逗号分隔，如 192.168.1.50" spellcheck="false">
+            <input class="inp" id="rcAclMacs" placeholder="设备 MAC，逗号分隔，如 aa:bb:cc:dd:ee:ff" spellcheck="false">
+          </div>
+        </div>
+      </div>
+
+      <details class="drawer" id="advDrawer" style="margin-top:14px;background:transparent">
+        <summary>高级选项与防火墙预览<span class="sec-sub" id="nftSub">table inet lave</span></summary>
+        <div class="drawer-body">
+          <div class="toggles">
+            <label class="switch"><input type="checkbox" id="rcSelf"> 代理路由器自身流量</label>
+            <label class="switch" title="阻断 TCP/853，防止 Android 私人 DNS 绕过路由器"><input type="checkbox" id="rcDot"> 拦截 DoT（853）</label>
+            <label class="switch"><input type="checkbox" id="rcCn"> 内核态绕过大陆 IP</label>
+            <label class="switch" title="仅接管常用 Web / App 端口，防 BT / PT 高位端口洪泛"><input type="checkbox" id="rcCommon"> 仅常用端口</label>
+            <label class="switch" title="仅对 url-test 策略组启用无握手智能选路与跨设备大流分流（绝不改动 select 组）"><input type="checkbox" id="rcSmartRoute"> 静默智能选路（url-test）</label>
+          </div>
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <div class="sec-sub">基于已保存配置生成的隔离防火墙规则（只读）</div>
+            <div class="row">
+              <button class="btn xs" id="btnRefreshNft">刷新</button>
+              <button class="btn xs" id="btnCopyNft">复制</button>
+            </div>
+          </div>
+          <pre class="code" id="nftPreview">展开后自动加载…</pre>
+        </div>
+      </details>
+    </div>
+
+    <div class="panel" id="doctorPanel">
+      <div class="sec-head">
+        <div><div class="sec-title">系统体检 <span class="pill muted" id="docSummary" hidden></span></div><div class="sec-sub">透明代理组件 · 其他插件 · 时间时区 · 内核网络参数 · 连接容量 · Fake-IP 池 · 防自环</div></div>
+        <div class="row">
+          <button class="btn sm" id="btnResetNet" title="清空连接热池与 DNS 缓存，现有连接不中断">重置网络</button>
+          <button class="btn sm" id="btnDoctor">重新体检</button>
+          <button class="btn sm primary" id="btnTune" hidden>一键优化</button>
+        </div>
+      </div>
+      <div class="doc-list" id="doctorGrid"></div>
+      <div class="tune-foot" id="tuneFoot" hidden></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* Junction motion core: byte-identical copy of luci-app-lave lave/junction.js (junction:core block). */
+/* ==== junction:core begin ==== */
+var Junction = (function (root) {
+	var doc = root.document;
+	/* Vocabulary (§3.1). ms = settle time used as transition-duration; css = the matching curve. */
+	var M = {
+		tap:   { ms: 270, css: 'linear(0, 0.082, 0.243, 0.413, 0.562, 0.682, 0.774, 0.841, 0.89, 0.925, 0.949, 0.965, 0.977, 0.984, 0.99, 0.993, 0.995, 0.997, 1)' },
+		snap:  { ms: 480, css: 'linear(0, 0.035, 0.119, 0.23, 0.351, 0.471, 0.582, 0.68, 0.764, 0.833, 0.888, 0.931, 0.963, 0.986, 1.001, 1.011, 1.017, 1.019, 1.02, 1.019, 1.017, 1.015, 1.012, 1.01, 1.008, 1.006, 1.004, 1.003, 1)' },
+		glide: { ms: 680, css: 'linear(0, 0.083, 0.246, 0.416, 0.566, 0.686, 0.777, 0.844, 0.892, 0.926, 0.95, 0.966, 0.978, 0.985, 0.99, 0.993, 0.996, 0.997, 1)' },
+		lift:  { ms: 560, css: 'linear(0, 0.033, 0.113, 0.215, 0.326, 0.436, 0.537, 0.627, 0.705, 0.771, 0.825, 0.869, 0.904, 0.931, 0.952, 0.968, 0.979, 0.988, 0.994, 0.998, 1, 1.002, 1.003, 1.003, 1.003, 1.003, 1.003, 1.002, 1)' },
+		roll:  { ms: 430, css: 'linear(0, 0.023, 0.08, 0.157, 0.243, 0.332, 0.419, 0.501, 0.576, 0.643, 0.703, 0.754, 0.799, 0.837, 0.868, 0.895, 0.916, 0.934, 0.949, 0.961, 0.97, 0.977, 0.983, 0.988, 0.991, 0.994, 0.996, 0.997, 1)' },
+		flood: { ms: 850, css: 'cubic-bezier(.6,0,.15,1)' },
+		drain: { ms: 550, css: 'cubic-bezier(.5,0,.3,1)' },
+		fade:  { ms: 150, css: 'ease-out' },
+		stagger: 28,
+		staggerMax: 10
+	};
+	var SPRING = { tap: [0.2, 0], snap: [0.38, 0.22], glide: [0.5, 0], lift: [0.45, 0.12], roll: [0.42, 0.08] };
+
+	/* Apple's (duration, bounce) spring: x(t) and its settle time (to 0.2%). */
+	function spring(duration, bounce) {
+		var k = Math.pow(2 * Math.PI / duration, 2);
+		var c = bounce >= 0 ? 4 * Math.PI * (1 - bounce) / duration : 4 * Math.PI / (duration * (1 + bounce));
+		var w0 = Math.sqrt(k), z = c / (2 * w0);
+		function x(t) {
+			if (z < 1) {
+				var wd = w0 * Math.sqrt(1 - z * z);
+				return 1 - Math.exp(-z * w0 * t) * (Math.cos(wd * t) + z * w0 / wd * Math.sin(wd * t));
+			}
+			if (z === 1) return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
+			var r1 = -w0 * (z - Math.sqrt(z * z - 1)), r2 = -w0 * (z + Math.sqrt(z * z - 1));
+			return 1 - (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r2 - r1);
+		}
+		var settle = 0;
+		for (var t = 0; t < 5; t += 0.002) if (Math.abs(1 - x(t)) > 0.002) settle = t;
+		return { ms: Math.ceil(settle * 100) * 10, at: x };
+	}
+	var springFns = {};
+	function cubic(x1, y1, x2, y2, x) {
+		var t = x;
+		for (var i = 0; i < 6; i++) {
+			var cx = 3 * x1 * t * (1 - t) * (1 - t) + 3 * x2 * t * t * (1 - t) + t * t * t - x;
+			var d = 3 * x1 * (1 - t) * (1 - 3 * t) + 3 * x2 * t * (2 - 3 * t) + 3 * t * t;
+			if (Math.abs(d) < 1e-6) break;
+			t -= cx / d;
+		}
+		t = Math.min(1, Math.max(0, t));
+		return 3 * y1 * t * (1 - t) * (1 - t) + 3 * y2 * t * t * (1 - t) + t * t * t;
+	}
+	/* Numeric easings for canvas, matching the CSS ones. */
+	function ease(name, t) {
+		if (t <= 0) return 0;
+		if (t >= 1) return 1;
+		if (name === 'smooth') return t * t * (3 - 2 * t);
+		if (name === 'out') return 1 - Math.pow(1 - t, 3);
+		if (name === 'flood') return cubic(0.6, 0, 0.15, 1, t);
+		if (name === 'drain') return cubic(0.5, 0, 0.3, 1, t);
+		var p = SPRING[name];
+		if (!p) return t;
+		var s = springFns[name] || (springFns[name] = spring(p[0], p[1]));
+		return s.at(t * s.ms / 1000);
+	}
+
+	/* A canvas value that moves like a SwiftUI spring; retargeting keeps velocity. */
+	function SpringValue(value, duration, bounce) {
+		this.value = value; this.target = value; this.v = 0;
+		this.k = Math.pow(2 * Math.PI / duration, 2);
+		this.c = (bounce || 0) >= 0 ? 4 * Math.PI * (1 - (bounce || 0)) / duration : 4 * Math.PI / (duration * (1 + bounce));
+	}
+	SpringValue.prototype.to = function (t) { this.target = t; return this; };
+	SpringValue.prototype.jump = function (t) { this.value = this.target = t; this.v = 0; return this; };
+	SpringValue.prototype.step = function (dt) {
+		dt = Math.min(dt, 0.064);
+		for (var n = Math.ceil(dt / 0.004), h = dt / n, i = 0; i < n; i++) {
+			var a = -this.k * (this.value - this.target) - this.c * this.v;
+			this.v += a * h; this.value += this.v * h;
+		}
+		if (Math.abs(this.value - this.target) < 1e-3 && Math.abs(this.v) < 1e-3) { this.value = this.target; this.v = 0; return false; }
+		return true;
+	};
+
+	function install(el) {
+		/* Custom properties are not validated, so an unsupported linear() would win over a
+		 * cubic-bezier written before it. Check support and write one or the other. */
+		var linear = !!(root.CSS && CSS.supports && CSS.supports('transition-timing-function', 'linear(0, 1)'));
+		['tap', 'snap', 'glide', 'lift', 'roll', 'flood', 'drain'].forEach(function (k) {
+			var css = M[k].css;
+			if (!linear && css.indexOf('linear(') === 0) css = 'cubic-bezier(.22,1,.36,1)';
+			el.style.setProperty('--jn-' + k, css);
+			el.style.setProperty('--jn-' + k + '-ms', M[k].ms + 'ms');
+		});
+	}
+
+	function reduced() {
+		return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+	}
+
+	/* Spark travel time grows with the exit's real latency, log-compressed (§3.3 ②). */
+	function travelMs(latencyMs) {
+		var l = Math.max(10, Number(latencyMs) || 60);
+		return Math.min(2400, Math.max(800, 1100 + 350 * Math.log2(l / 40)));
+	}
+
+	/* Octilinear route (0°/±45° segments), corners rounded with radius r and flattened so
+	 * canvas code can sample any fraction and stroke any sub-range. */
+	function Route(points, r) {
+		r = r == null ? 14 : r;
+		points = points.filter(function (p, i, a) {
+			if (i === 0) return true;
+			var q = a[i - 1];
+			return Math.abs(p[0] - q[0]) > 0.01 || Math.abs(p[1] - q[1]) > 0.01;
+		});
+		points = points.filter(function (p, i, a) {
+			if (i === 0 || i === a.length - 1) return true;
+			var q = a[i - 1], n = a[i + 1];
+			return Math.abs((p[0] - q[0]) * (n[1] - p[1]) - (p[1] - q[1]) * (n[0] - p[0])) > 0.01;
+		});
+		var pts = [points[0]];
+		for (var i = 1; i < points.length - 1; i++) {
+			var a = points[i - 1], b = points[i], c = points[i + 1];
+			var l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+			var rr = Math.min(r, l1 / 2, l2 / 2);
+			var p0 = [b[0] - (b[0] - a[0]) / l1 * rr, b[1] - (b[1] - a[1]) / l1 * rr];
+			var p2 = [b[0] + (c[0] - b[0]) / l2 * rr, b[1] + (c[1] - b[1]) / l2 * rr];
+			for (var s = 0; s <= 8; s++) {
+				var t = s / 8, u = 1 - t;
+				pts.push([u * u * p0[0] + 2 * u * t * b[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * b[1] + t * t * p2[1]]);
+			}
+		}
+		pts.push(points[points.length - 1]);
+		var acc = [0];
+		for (var j = 1; j < pts.length; j++) acc.push(acc[j - 1] + Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]));
+		this.pts = pts;
+		this.acc = acc;
+		this.length = acc[acc.length - 1] || 1;
+	}
+	Route.prototype.at = function (f) {
+		var d = Math.min(1, Math.max(0, f)) * this.length, acc = this.acc, pts = this.pts;
+		var lo = 0, hi = acc.length - 1;
+		while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (acc[mid] < d) lo = mid; else hi = mid; }
+		var seg = acc[hi] - acc[lo] || 1, k = (d - acc[lo]) / seg;
+		return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * k, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * k];
+	};
+	/* Adds the sub-path between fractions a..b to ctx (call ctx.beginPath() first). */
+	Route.prototype.trace = function (ctx, a, b) {
+		a = Math.max(0, a == null ? 0 : a);
+		b = Math.min(1, b == null ? 1 : b);
+		if (b <= a) return;
+		var start = this.at(a), da = a * this.length, db = b * this.length;
+		ctx.moveTo(start[0], start[1]);
+		for (var i = 1; i < this.pts.length; i++) {
+			if (this.acc[i] <= da) continue;
+			if (this.acc[i] >= db) break;
+			ctx.lineTo(this.pts[i][0], this.pts[i][1]);
+		}
+		var end = this.at(b);
+		ctx.lineTo(end[0], end[1]);
+	};
+	Route.prototype.d = function () {
+		return this.pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('');
+	};
+	/* Fraction at which the route first reaches x (used for the junction point). */
+	Route.prototype.fx = function (x) {
+		var p = this.pts;
+		for (var i = 1; i < p.length; i++) if (p[i][0] >= x) {
+			var k = Math.max(0, Math.min(1, (x - p[i - 1][0]) / ((p[i][0] - p[i - 1][0]) || 1)));
+			return (this.acc[i - 1] + (this.acc[i] - this.acc[i - 1]) * k) / this.length;
+		}
+		return 1;
+	};
+
+	function fitCanvas(canvas) {
+		var dpr = Math.min(2, root.devicePixelRatio || 1), w = canvas.clientWidth, hh = canvas.clientHeight;
+		if (!w || !hh) return null;
+		if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hh * dpr)) {
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(hh * dpr);
+		}
+		var ctx = canvas.getContext('2d');
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		ctx.clearRect(0, 0, w, hh);
+		return { ctx: ctx, w: w, h: hh };
+	}
+	/* Calls fn whenever el changes size (and once it is first laid out). */
+	function watch(el, fn) {
+		if (root.ResizeObserver) new root.ResizeObserver(function () { fn(); }).observe(el);
+		else root.addEventListener('resize', fn);
+	}
+	function tokens(el) {
+		var cs = root.getComputedStyle(el), o = {};
+		['rail', 'trunk', 'panel', 'spark', 'proxy', 'direct', 'reject', 'night'].forEach(function (n) { o[n] = cs.getPropertyValue('--wl-' + n).trim(); });
+		o.night = o.night === '1';
+		return o;
+	}
+	/* Strokes a lit line; at night adds the glow: 3× width at 12% under the line (§2.1). */
+	function strokeLine(ctx, route, color, width, a, b, night) {
+		if (night) {
+			ctx.save();
+			ctx.globalAlpha *= 0.12;
+			ctx.strokeStyle = color;
+			ctx.lineWidth = width * 3;
+			ctx.beginPath(); route.trace(ctx, a, b); ctx.stroke();
+			ctx.restore();
+		}
+		ctx.strokeStyle = color;
+		ctx.lineWidth = width;
+		ctx.beginPath(); route.trace(ctx, a, b); ctx.stroke();
+	}
+
+	/* requestAnimationFrame loop that sleeps when idle: draw(now) returns true while moving. */
+	function Ticker(draw) {
+		var raf = 0, self = this;
+		function frame(now) {
+			raf = 0;
+			if (doc.hidden) return;
+			if (draw(now)) raf = root.requestAnimationFrame(frame);
+		}
+		this.wake = function () { if (!raf && !doc.hidden) raf = root.requestAnimationFrame(frame); };
+		this.stop = function () { if (raf) root.cancelAnimationFrame(raf); raf = 0; };
+		doc.addEventListener('visibilitychange', function () { if (!doc.hidden) self.wake(); });
+	}
+
+	/* Solari digits: each changed digit rolls on a reel, up when the value grows. */
+	function rollNumber(el, text) {
+		text = String(text);
+		if (el._jnText === text) return;
+		var prev = el._jnText;
+		el._jnText = text;
+		if (reduced() || prev == null) { el.textContent = text; el.setAttribute('aria-label', text); return; }
+		var up = parseFloat(text.replace(/[^\d.]/g, '')) >= parseFloat(prev.replace(/[^\d.]/g, ''));
+		el.setAttribute('aria-label', text);
+		el.textContent = '';
+		var pad = prev.length - text.length;
+		for (var i = 0; i < text.length; i++) {
+			var ch = text[i], old = prev[i + pad];
+			if (!/\d/.test(ch)) { el.appendChild(h('span', 'jn-ch')).textContent = ch; continue; }
+			var reel = h('span', 'jn-reel'), inner = h('span', 'jn-reel-in');
+			reel.setAttribute('aria-hidden', 'true');
+			reel.appendChild(inner);
+			el.appendChild(reel);
+			if (old !== ch && /\d/.test(old || '')) {
+				inner.innerHTML = up ? '<span>' + old + '</span><span>' + ch + '</span>' : '<span>' + ch + '</span><span>' + old + '</span>';
+				inner.style.transform = up ? 'translateY(0)' : 'translateY(-50%)';
+				(function (n, u) {
+					root.requestAnimationFrame(function () {
+						n.style.transition = 'transform var(--jn-roll-ms,430ms) var(--jn-roll,ease-out)';
+						n.style.transform = u ? 'translateY(-50%)' : 'translateY(0)';
+					});
+				})(inner, up);
+			} else inner.innerHTML = '<span>' + ch + '</span>';
+		}
+	}
+
+	/* Applies the next style change without transitions (first paint, resize). */
+	function still(el) {
+		el.classList.add('jn-still');
+		void el.offsetWidth;
+		root.requestAnimationFrame(function () { root.requestAnimationFrame(function () { el.classList.remove('jn-still'); }); });
+	}
+	function settle(n) {
+		n.addEventListener('transitionend', function f(e) {
+			if (e.target !== n || e.propertyName !== 'transform') return;
+			n.style.transition = '';
+			n.removeEventListener('transitionend', f);
+		});
+	}
+	/* FLIP: records positions, runs mutate(), then glides each node from old to new place. */
+	function flip(nodes, mutate) {
+		var first = nodes.map(function (n) { return n.getBoundingClientRect(); });
+		mutate();
+		if (reduced()) return;
+		nodes.forEach(function (n, i) {
+			var a = first[i], b = n.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+			if (!n.isConnected || !b.height || (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)) return;
+			n.style.transition = 'none';
+			n.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+			void n.offsetWidth;
+			n.style.transition = 'transform var(--jn-glide-ms,680ms) var(--jn-glide,ease-out) ' + Math.min(i, M.staggerMax) * M.stagger + 'ms';
+			n.style.transform = '';
+			settle(n);
+		});
+	}
+	/* Staggered entrance: opacity 0→1, 8px→0, 28ms apart (max 10). */
+	function enter(nodes, delay) {
+		if (reduced()) return;
+		Array.prototype.forEach.call(nodes, function (n, i) {
+			var d = (delay || 0) + Math.min(i, M.staggerMax) * M.stagger + 'ms';
+			n.style.transition = 'none';
+			n.style.opacity = '0';
+			n.style.transform = 'translateY(8px)';
+			void n.offsetWidth;
+			n.style.transition = 'opacity var(--jn-glide-ms,680ms) var(--jn-glide,ease-out) ' + d + ',transform var(--jn-glide-ms,680ms) var(--jn-glide,ease-out) ' + d;
+			n.style.opacity = n.style.transform = '';
+			settle(n);
+		});
+	}
+	/* Same-document view transition with graceful fallback. */
+	function transition(update) {
+		if (doc.startViewTransition && !reduced()) return doc.startViewTransition(update);
+		update();
+		return null;
+	}
+	function h(tag, cls, html) {
+		var n = doc.createElement(tag);
+		if (cls) n.className = cls;
+		if (html != null) n.innerHTML = html;
+		return n;
+	}
+	/* Classifies a flow by its final exit (a policy group may still resolve to DIRECT). */
+	function decide(f) {
+		var e = String(f.exit || '').toUpperCase(), a = String(f.action || '').toUpperCase();
+		return e === 'DIRECT' || a === 'DIRECT' ? 'direct' : (e.indexOf('REJECT') === 0 || a.indexOf('REJECT') === 0 ? 'reject' : 'proxy');
+	}
+
+	/* Segmented control / tab bar: the indicator slides under the active item (snap). */
+	function seg(box, instant) {
+		if (!box) return;
+		var ind = box.querySelector('.wl-seg-ind');
+		if (!ind) {
+			ind = h('i', 'wl-seg-ind');
+			ind.setAttribute('aria-hidden', 'true');
+			box.insertBefore(ind, box.firstChild);
+			instant = true;
+		}
+		var a = box.querySelector('.active,[aria-selected="true"],[aria-current="page"]');
+		if (instant) still(ind);
+		ind.style.opacity = a ? '' : '0';
+		if (a && a.offsetWidth) {
+			ind.style.width = a.offsetWidth + 'px';
+			ind.style.transform = 'translateX(' + a.offsetLeft + 'px)';
+		}
+	}
+
+	/* Keyed list: reuses nodes by key, glides survivors (FLIP) and staggers newcomers in. */
+	function keyed(box, items, key, make, animate) {
+		var old = new Map(), kept = [], fresh = [];
+		Array.prototype.forEach.call(box.children, function (c) { if (c._jk != null) old.set(c._jk, c); });
+		var nodes = items.map(function (it, i) {
+			var k = key(it), n = old.get(k);
+			if (n) { old.delete(k); kept.push(n); } else { n = make(it, i); n._jk = k; fresh.push(n); }
+			return n;
+		});
+		function put() {
+			Array.prototype.slice.call(box.children).forEach(function (c) { if (c._jk == null || old.has(c._jk)) c.remove(); });
+			nodes.forEach(function (n) { box.appendChild(n); });
+		}
+		if (animate && kept.length) flip(kept, put); else put();
+		if (animate) enter(fresh);
+		return nodes;
+	}
+
+	/* ── Signal board (§3.3 ①) ──────────────────────────────────────────────
+	 * Two identical faces; the signal face is revealed by a circle centred on the power
+	 * button whose radius exactly reaches the farthest corner. Latency bars rise in. */
+	function Board(el) {
+		var self = this;
+		this.el = el;
+		this.cvs = el.querySelectorAll('.wl-bars');
+		this.v = []; this.f = []; this.t0 = 0; this.m0 = this.m1 = 120; this.sh = 0; this.rise = false;
+		this.tk = new Ticker(function (now) { return self.bars(now); });
+		watch(el, function () { self.layout(); });
+	}
+	Board.prototype.layout = function () {
+		var el = this.el, p = el.querySelector('.wl-power'), w = el.clientWidth, hh = el.clientHeight;
+		if (!w || !p) return;
+		var cx = p.offsetLeft + p.offsetWidth / 2, cy = p.offsetTop + p.offsetHeight / 2;
+		el.style.setProperty('--jn-cx', cx + 'px');
+		el.style.setProperty('--jn-cy', cy + 'px');
+		el.style.setProperty('--jn-r', Math.ceil(Math.hypot(Math.max(cx, w - cx), Math.max(cy, hh - cy)) + 1) + 'px');
+		var svg = el.querySelector('.wl-board-lines'), ps = svg ? svg.querySelectorAll('path') : [];
+		if (svg) svg.setAttribute('viewBox', '0 0 ' + w + ' ' + hh);
+		for (var k = 0; k < ps.length; k++) {
+			var y = Math.round(hh * 0.3) + k * 7, x = w * 0.14 + k * 2.9 - (hh + 8 - y);
+			ps[k].setAttribute('d', new Route([[x, hh + 8], [x + hh + 8 - y, y], [w + 8, y]], 28 - k * 7).d());
+		}
+		this.col = tokens(el).proxy;
+		this.tk.wake();
+	};
+	/* Only a real state change touches the board, so a poll landing mid-flood cannot cut it short. */
+	Board.prototype.set = function (on, animate) {
+		on = !!on;
+		if (this.on === on) return;
+		if (!animate) still(this.el);
+		this.on = on;
+		this.el.classList.toggle('on', on);
+	};
+	Board.prototype.text = function (k, v) {
+		this.el.querySelectorAll('[data-k="' + k + '"]').forEach(function (n) { if (n.textContent !== v) n.textContent = v; });
+	};
+	Board.prototype.roll = function (k, v) {
+		this.el.querySelectorAll('[data-k="' + k + '"]').forEach(function (n) { rollNumber(n, v); });
+	};
+	Board.prototype.cur = function (now) {
+		var self = this;
+		return this.v.map(function (v, i) { return self.f[i] + (v - self.f[i]) * self.e(now, i); });
+	};
+	Board.prototype.e = function (now, i) {
+		return ease('glide', (now - this.t0 - (this.rise ? i * 12 : 0)) / M.glide.ms);
+	};
+	/* mode: 0 = draw immediately, 1 = new samples slide in, 2 = rise from the baseline. */
+	Board.prototype.samples = function (arr, mode) {
+		arr = (arr || []).slice(-48);
+		if (mode !== 2 && arr.length === this.v.length && arr.every(function (x, i) { return x === this.v[i]; }, this)) return;
+		var now = root.performance.now(), old = this.v, cur = this.cur(now), k = 0, n = arr.length, m = this.m0 + (this.m1 - this.m0) * this.e(now, 0);
+		if (mode === 1) {
+			for (k = 0; k <= 4 && k <= old.length; k++) {
+				var ok = old.length - k <= n;
+				for (var j = 0; ok && j < old.length - k; j++) ok = old[j + k] === arr[j];
+				if (ok) break;
+			}
+			if (k > 4 || k > old.length) { k = 0; cur = []; }
+		}
+		this.f = arr.map(function (_, i) { return mode === 1 ? (cur[i + k] != null ? cur[i + k] : 0) : (mode ? 0 : arr[i]); });
+		this.sh = mode === 1 ? n - old.length + k : 0;
+		this.v = arr;
+		this.m0 = mode === 1 ? m : Math.max.apply(null, [120].concat(arr));
+		this.m1 = Math.max.apply(null, [120].concat(arr));
+		this.rise = mode === 2;
+		this.t0 = mode && !reduced() ? now : -1e9;
+		this.col = tokens(this.el).proxy;
+		this.tk.wake();
+	};
+	Board.prototype.bars = function (now) {
+		var self = this, v = this.v, n = v.length, e0 = this.e(now, 0), m = this.m0 + (this.m1 - this.m0) * e0;
+		Array.prototype.forEach.call(this.cvs, function (c, face) {
+			var fc = fitCanvas(c);
+			if (!fc || !n) return;
+			var ctx = fc.ctx, step = fc.w / 48, bw = Math.max(2, step - 2.2), sh = self.sh * (1 - e0);
+			ctx.fillStyle = face ? '#fff' : self.col;
+			for (var i = 0; i < n; i++) {
+				var val = self.f[i] + (v[i] - self.f[i]) * self.e(now, i), bh = Math.max(2, val / m * (fc.h - 2));
+				ctx.globalAlpha = i === n - 1 ? 1 : 0.3 + 0.35 * i / n;
+				ctx.beginPath();
+				if (ctx.roundRect) ctx.roundRect(fc.w - (n - i - sh) * step, fc.h - bh, bw, bh, bw / 2); else ctx.rect(fc.w - (n - i - sh) * step, fc.h - bh, bw, bh);
+				ctx.fill();
+			}
+		});
+		return now - this.t0 < M.glide.ms + (this.rise ? n * 12 : 0);
+	};
+
+	/* ── Switchyard (§3.3 ②③) ──────────────────────────────────────────────
+	 * Octilinear three-way yard: a shared 7px corridor from 请求 to the rule junction, then
+	 * proxy (−45°), direct (0°) and reject (+45°, buffer stop). Light travels as "fronts":
+	 * colour flows out of the junction on a mode change, along the whole line on connect,
+	 * and back toward 请求 on disconnect. One spark = one request; travel time ∝ latency. */
+	var LANES = [['proxy', '代理', -1], ['direct', '直连', 0], ['reject', '拒绝', 1]];
+	function allowed(mode, key) {
+		return key === 'proxy' ? mode !== 'direct' : (key === 'direct' ? mode !== 'proxy' && mode !== 'node' : mode === 'rules');
+	}
+	function Yard(box) {
+		var self = this;
+		this.box = box;
+		this.cv = box.querySelector('canvas');
+		this.L = {};
+		LANES.forEach(function (d) {
+			var lab = h('div', 'wl-yard-lab ' + d[0], '<b></b><span class="c"></span><span class="s"></span><span class="p"></span>');
+			lab.firstChild.textContent = d[1];
+			box.appendChild(lab);
+			self.L[d[0]] = { key: d[0], lane: d[2], lab: lab, b0: false, b1: false, fr: [], pend: 0, target: 0 };
+		});
+		this.cap = [h('span', 'wl-yard-cap', '请求'), h('span', 'wl-yard-cap')];
+		this.cap.forEach(function (c) { box.appendChild(c); });
+		this.sparks = []; this.rip = []; this.seen = new Set(); this.s = null; this.last = 0; this.tot = 0;
+		this.ang = new SpringValue(0, 0.38, 0.22);
+		this.len = new SpringValue(0, 0.38, 0.22);
+		this.tk = new Ticker(function (now) { return self.draw(now); });
+		watch(box, function () { self.layout(); });
+		if (root.matchMedia) root.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { self.layout(); });
+	}
+	Yard.prototype.layout = function () {
+		var self = this, W = this.cv.clientWidth, H = this.cv.clientHeight;
+		if (!W || !H) return;
+		this.C = tokens(this.box);
+		var lw = Math.round(Math.min(188, Math.max(112, W * 0.34))), ex = W - lw - 14, sx = 12, mid = Math.round(H / 2) - 6;
+		/* The lines share the corridor ~32px past the junction capsule before forking, so its
+		 * caption never meets a diagonal and the switch blade lies on straight track (§2 折线). */
+		var jx = Math.round(sx + (ex - sx) * 0.3), fk = jx + 32, px = fk - 16, S = Math.max(14, Math.min(Math.round(H * 0.32), 64, (ex - fk - 14) * 0.55));
+		this.g = { sx: sx, jx: jx, fk: fk, px: px, mid: mid, ex: ex };
+		LANES.forEach(function (d) {
+			var l = self.L[d[0]], o = d[2], y0 = mid + o * 7, y1 = mid + o * S, end = o > 0 ? ex - 5 : ex;
+			l.route = new Route(o ? [[sx, y0], [fk, y0], [fk + Math.abs(y1 - y0), y1], [end, y1]] : [[sx, y0], [end, y1]], 13.5);
+			l.jf = l.route.fx(px);
+			l.lab.style.left = (ex + 14) + 'px';
+			l.lab.style.top = (y1 - 17) + 'px';
+			l.lab.style.width = lw + 'px';
+		});
+		this.cap[0].style.left = sx + 'px';
+		this.cap[1].style.left = jx + 'px';
+		this.cap[0].style.top = this.cap[1].style.top = (mid + 20) + 'px';
+		this.tk.wake();
+	};
+	/* s = { live, mode, exit, rules, counts: {proxy, direct, reject}, flows, lat } */
+	Yard.prototype.update = function (s, animate) {
+		var self = this, prev = this.s, now = root.performance.now(), mode = s.mode || 'rules', pm = prev && (prev.mode || 'rules');
+		animate = !!(animate && prev && !reduced() && !doc.hidden);
+		this.s = s;
+		LANES.forEach(function (d) {
+			var l = self.L[d[0]], on = allowed(mode, d[0]);
+			if (!animate) { l.fr = []; l.b0 = !!s.live; l.b1 = !!s.live && on; }
+			else if (!!s.live !== !!prev.live) l.fr.push(s.live ? { t: now + M.flood.ms, d: 900 * (on ? 1 : l.jf), a: 0, b: on ? 1 : l.jf, lit: true } : { t: now, d: 420, a: 0, b: 1, lit: false, inw: true });
+			else if (s.live && on !== allowed(pm, d[0])) l.fr.push({ t: now, d: 450, a: l.jf, b: 1, lit: on });
+			l.target = Number(s.counts && s.counts[d[0]]) || 0;
+		});
+		var ang = mode === 'direct' ? 0 : -Math.PI / 4, len = mode === 'rules' ? 0 : 17;
+		if (!animate) { this.ang.jump(ang); this.len.jump(len); } else { if (len) this.ang.to(ang); this.len.to(len); }
+		var fresh = [];
+		(s.flows || []).forEach(function (f) {
+			if (self.seen.has(f.id)) return;
+			self.seen.add(f.id);
+			if (prev) fresh.push(f);
+		});
+		if (this.seen.size > 400) for (var it = this.seen.values(); this.seen.size > 300;) this.seen.delete(it.next().value);
+		if (animate && s.live && fresh.length) this.launch(fresh, now);
+		if (!animate) { this.sparks = []; this.rip = []; LANES.forEach(function (d) { self.L[d[0]].pend = 0; }); }
+		this.tot = 0;
+		LANES.forEach(function (d) { self.tot += self.L[d[0]].target; });
+		LANES.forEach(function (d) { self.label(self.L[d[0]], !animate); });
+		this.cap[1].textContent = mode === 'rules' ? (s.rules || 0) + ' 条规则' : ({ direct: '全局直连', node: '锁定节点' }[mode] || '全局代理');
+		this.tk.wake();
+	};
+	Yard.prototype.launch = function (flows, now) {
+		var self = this, lat = this.s.lat || {}, by = {};
+		flows.sort(function (a, b) { return (a.timestampMs || 0) - (b.timestampMs || 0); });
+		var t0 = flows[0].timestampMs || 0, span = (flows[flows.length - 1].timestampMs || 0) - t0, k = span > 900 ? 900 / span : 1;
+		flows.forEach(function (f, i) {
+			var key = decide(f);
+			(by[key] = by[key] || []).push({
+				off: f.timestampMs ? (f.timestampMs - t0) * k : i * 110,
+				ms: key === 'proxy' ? (lat[f.exit] != null ? lat[f.exit] : f.ttfbMs) : (key === 'direct' ? (f.ttfbMs != null ? f.ttfbMs : f.dialMs) : 10)
+			});
+		});
+		Object.keys(by).forEach(function (key) {
+			var q = by[key], l = self.L[key];
+			for (var i = 0; i < q.length;) {
+				var j = i;
+				while (j < q.length && q[j].off - q[i].off < 200) j++;
+				var n = j - i > 3 ? j - i : 1;
+				self.sparks.push({ l: l, t: now + 40 + q[i].off, d: travelMs(q[i].ms), n: n });
+				l.pend += n;
+				i += n;
+			}
+		});
+		while (this.sparks.length > 48) { var x = this.sparks.shift(); x.l.pend -= x.n; }
+	};
+	Yard.prototype.label = function (l, instant) {
+		var s = this.s || {}, lab = l.lab, c = lab.children[1];
+		lab.classList.toggle('off', !(s.live && allowed(s.mode || 'rules', l.key)));
+		lab.children[2].textContent = l.key === 'proxy' ? (s.mode === 'direct' ? '未启用' : (s.exit || '出口')) : (l.key === 'direct' ? '本地宽带' : '就地拦截');
+		if (instant) c._jnText = null;
+		rollNumber(c, Math.max(0, l.target - l.pend).toLocaleString());
+		lab.children[3].textContent = this.tot ? Math.round(l.target / this.tot * 100) + '%' : '';
+	};
+	function cover(fr, now) {
+		var p = fr.d ? Math.max(0, Math.min(1, (now - fr.t) / fr.d)) : (now >= fr.t ? 1 : 0);
+		return { p: p, a: fr.inw ? fr.b - p * (fr.b - fr.a) : fr.a, b: fr.inw ? fr.b : fr.a + p * (fr.b - fr.a) };
+	}
+	function litAt(l, x, cs) {
+		for (var i = cs.length - 1; i >= 0; i--) if (cs[i].p && x >= cs[i].a && x <= cs[i].b) return l.fr[i].lit;
+		return x < l.jf ? l.b0 : l.b1;
+	}
+	Yard.prototype.draw = function (now) {
+		var fc = fitCanvas(this.cv);
+		if (!fc || !this.g) return false;
+		var self = this, ctx = fc.ctx, g = this.g, C = this.C, busy = false;
+		var dt = this.last ? (now - this.last) / 1000 : 0.016;
+		this.last = now;
+		ctx.lineCap = 'round';
+		ctx.lineJoin = 'round';
+		LANES.forEach(function (d) {
+			var l = self.L[d[0]], col = C[d[0]], cs;
+			while (l.fr.length && cover(l.fr[0], now).p >= 1) {
+				var f = l.fr.shift();
+				if (f.a < l.jf) l.b0 = f.lit;
+				if (f.b > l.jf) l.b1 = f.lit;
+			}
+			cs = l.fr.map(function (f) { if (cover(f, now).p < 1) busy = true; return cover(f, now); });
+			strokeLine(ctx, l.route, C.rail, 4.5, 0, 1, false);
+			var cut = [0, l.jf, 1];
+			cs.forEach(function (c) { cut.push(c.a, c.b); });
+			cut.sort(function (a, b) { return a - b; });
+			for (var i = 0, a = null; i < cut.length; i++) {
+				var on = i < cut.length - 1 && cut[i + 1] - cut[i] > 1e-4 && litAt(l, (cut[i] + cut[i + 1]) / 2, cs);
+				if (on && a === null) a = cut[i];
+				if (!on && a !== null && (i === cut.length - 1 || cut[i + 1] - cut[i] > 1e-4)) { strokeLine(ctx, l.route, col, 4.5, a, cut[i], C.night); a = null; }
+			}
+			var end = l.route.at(1);
+			ctx.strokeStyle = litAt(l, 1, cs) ? col : C.rail;
+			ctx.beginPath();
+			if (l.lane > 0) { ctx.lineWidth = 4.5; ctx.moveTo(g.ex, end[1] - 9); ctx.lineTo(g.ex, end[1] + 9); }
+			else { ctx.lineWidth = 3.5; ctx.fillStyle = C.panel; ctx.arc(end[0], end[1], 4.75, 0, 7); ctx.fill(); }
+			ctx.stroke();
+		});
+		ctx.lineWidth = 2.5;
+		ctx.strokeStyle = C.trunk;
+		ctx.fillStyle = C.panel;
+		[g.sx, g.jx].forEach(function (x) {
+			ctx.beginPath();
+			ctx.arc(x, g.mid - 7, 7, Math.PI, 0);
+			ctx.arc(x, g.mid + 7, 7, 0, Math.PI);
+			ctx.closePath();
+			ctx.fill();
+			ctx.stroke();
+		});
+		var moving = this.ang.step(dt);
+		moving = this.len.step(dt) || moving;
+		if (this.len.value > 0.5) {
+			var an = this.ang.value, bl = this.len.value;
+			ctx.lineWidth = 3;
+			ctx.beginPath(); ctx.moveTo(g.px, g.mid); ctx.lineTo(g.px + Math.cos(an) * bl, g.mid + Math.sin(an) * bl); ctx.stroke();
+			ctx.fillStyle = C.trunk;
+			ctx.beginPath(); ctx.arc(g.px, g.mid, 3, 0, 7); ctx.fill();
+		}
+		this.sparks = this.sparks.filter(function (sp) {
+			var u = (now - sp.t) / sp.d, l = sp.l, col = C[l.key];
+			if (u < 0) return true;
+			if (!sp.hit && u >= 1) {
+				sp.hit = now;
+				l.pend -= sp.n;
+				self.label(l);
+				self.rip.push({ l: l, t: now });
+			}
+			if (!sp.hit) { self.spark(ctx, l.route, ease('smooth', u), col, sp.n, 1); return true; }
+			var q = (now - sp.hit) / 180;
+			if (l.lane <= 0 || q >= 1) return false;
+			self.spark(ctx, l.route, 1 - 5 / l.route.length * ease('out', q), col, sp.n, 1 - q);
+			return true;
+		});
+		this.rip = this.rip.filter(function (r) {
+			var q = (now - r.t) / 300, e = ease('out', q), p = r.l.route.at(1);
+			if (q >= 1) return false;
+			ctx.globalAlpha = 0.55 * (1 - e);
+			ctx.strokeStyle = C[r.l.key];
+			ctx.lineWidth = 2;
+			ctx.beginPath();
+			if (r.l.lane > 0) { ctx.moveTo(g.ex + 5 + 4 * e, p[1] - 9 - 4 * e); ctx.lineTo(g.ex + 5 + 4 * e, p[1] + 9 + 4 * e); }
+			else ctx.arc(p[0], p[1], 7 + 12 * e, 0, 7);
+			ctx.stroke();
+			ctx.globalAlpha = 1;
+			return true;
+		});
+		return busy || moving || this.sparks.length > 0 || this.rip.length > 0;
+	};
+	/* 6.8 core + 16 halo at 25% + a tail 11% of the route (longer for a merged burst). */
+	Yard.prototype.spark = function (ctx, r, f, col, n, al) {
+		var tail = Math.min(0.4, 0.11 + 0.05 * (n - 1)), p = r.at(f), C = this.C;
+		ctx.save();
+		ctx.lineCap = 'butt';
+		ctx.lineWidth = 2.6;
+		ctx.strokeStyle = C.spark;
+		for (var k = 0; k < 6; k++) {
+			var b = f - tail * k / 6;
+			if (b <= 0) break;
+			ctx.globalAlpha = al * 0.7 * (1 - k / 6);
+			ctx.beginPath(); r.trace(ctx, Math.max(0, f - tail * (k + 1) / 6), b); ctx.stroke();
+		}
+		ctx.globalAlpha = al * 0.25;
+		ctx.fillStyle = col;
+		ctx.beginPath(); ctx.arc(p[0], p[1], 8, 0, 7); ctx.fill();
+		ctx.globalAlpha = al;
+		ctx.fillStyle = C.spark;
+		ctx.beginPath(); ctx.arc(p[0], p[1], 3.4, 0, 7); ctx.fill();
+		ctx.restore();
+	};
+
+	/* ── Exit line (§3.3 ④) ────────────────────────────────────────────────
+	 * Stations keyed by node name; spacing follows latency. probe() walks a light from
+	 * 本机 station to station (pulse, roll the latency, 90ms dwell), then re-sorts (FLIP). */
+	function ExitLine(track, fmt) {
+		this.t = track; this.fmt = fmt; this.map = new Map(); this.order = []; this.sig = ''; this.job = null;
+		track.textContent = '';
+		this.origin = h('div', 'wl-stop origin', '<span class="wl-stop-name"><span>本机路由器</span><span class="wl-sub">起点</span></span><span class="wl-stop-ms">0 ms</span>');
+		this.empty = h('div', 'wl-empty', '尚未导入节点 · 在上方接入节点订阅');
+		this.dot = h('i', 'wl-probe-dot');
+		track.appendChild(this.origin);
+		track.appendChild(this.empty);
+		track.appendChild(this.dot);
+	}
+	ExitLine.prototype.make = function (name) {
+		var self = this, el = h('button', 'wl-stop', '<span class="wl-stop-name"><span></span><span class="wl-pill proxy" hidden>当前</span></span><span class="wl-stop-ms"></span>');
+		el.type = 'button';
+		el.firstChild.firstChild.textContent = name;
+		el.addEventListener('click', function () { if (!el.classList.contains('current')) self.fmt.pick(name); });
+		this.map.set(name, el);
+		return el;
+	};
+	ExitLine.prototype.fill = function (el, ms, cur, instant) {
+		var m = el.lastChild;
+		el.classList.toggle('current', cur);
+		el.classList.toggle('timeout', ms != null && ms >= 99999);
+		el.title = cur ? '当前出口' : '锁定此节点';
+		el.querySelector('.wl-pill').hidden = !cur;
+		m.className = 'wl-stop-ms ' + (ms == null ? '' : this.fmt.tone(ms));
+		if (instant) m._jnText = null;
+		rollNumber(m, this.fmt.ms(ms));
+	};
+	ExitLine.prototype.set = function (nodes, cur) {
+		this.last = [nodes, cur];
+		if (this.job) return;
+		var self = this, first = !this.sig, prev = 0;
+		nodes.forEach(function (n) {
+			var el = self.map.get(n.name) || self.make(n.name);
+			self.fill(el, n.ms, cur === n.name, first || !el.isConnected);
+		});
+		var names = nodes.map(function (n) { return n.name; });
+		this.map.forEach(function (el, k) { if (names.indexOf(k) < 0) { el.remove(); self.map.delete(k); } });
+		this.empty.hidden = nodes.length > 0;
+		var gaps = nodes.map(function (n) {
+			var ok = n.ms != null && n.ms < 99999, gp = ok ? Math.min(30, Math.max(0, (n.ms - prev) * 0.18)) : 6;
+			if (ok) prev = n.ms;
+			return Math.round(gp);
+		});
+		var sig = names.join('\n') + '|' + gaps.join(',');
+		if (sig === this.sig) return;
+		this.sig = sig;
+		this.order = names;
+		var els = names.map(function (k) { return self.map.get(k); });
+		flip(els.filter(function (e) { return e.isConnected; }), function () {
+			els.forEach(function (e, i) { e.style.marginTop = gaps[i] + 'px'; self.t.insertBefore(e, self.dot); });
+		});
+	};
+	/* job = { res: {name: ms}, done: bool }, filled in by the caller's polling. */
+	ExitLine.prototype.probe = function (job) {
+		var self = this, dot = this.dot, names = this.order.slice(), i = -1;
+		if (reduced() || !names.length || this.job) return;
+		this.job = job;
+		function y(el) { return el.offsetTop + el.offsetHeight / 2 - 4; }
+		dot.style.transition = 'none';
+		dot.style.transform = 'translateY(' + y(this.origin) + 'px)';
+		void dot.offsetWidth;
+		dot.classList.add('on');
+		var cy = y(this.origin);
+		function next() {
+			var el = self.map.get(names[++i]);
+			if (!self.t.isConnected) { self.job = null; return; }
+			if (i >= names.length) {
+				dot.classList.remove('on');
+				self.job = null;
+				if (self.last) self.set(self.last[0], self.last[1]);
+				return;
+			}
+			if (!el) return next();
+			var ms = Math.round(Math.max(140, Math.min(320, Math.abs(y(el) - cy) * 3)));
+			cy = y(el);
+			dot.style.transition = 'transform ' + ms + 'ms cubic-bezier(.45,0,.55,1),opacity .15s ease-out';
+			dot.style.transform = 'translateY(' + cy + 'px)';
+			root.setTimeout(function () {
+				el.classList.add('ping');
+				root.setTimeout(function () { el.classList.remove('ping'); }, 140);
+				wait(el, names[i]);
+			}, ms);
+		}
+		function wait(el, name) {
+			var v = job.res[name];
+			if (v == null && !job.done) return root.setTimeout(function () { wait(el, name); }, 60);
+			if (v != null) self.fill(el, v, !!self.last && self.last[1] === name, false);
+			root.setTimeout(next, 90);
+		}
+		next();
+	};
+
+	/* ── Trace itinerary (§3.3 ⑤) ──────────────────────────────────────────
+	 * stops: [{ k: 'origin'|'miss'|'hit'|'exit'|'rest', dec, body: html|Node }]. Stations
+	 * appear 45ms apart, the hit station snaps in and dwells 120ms, then the segment to the
+	 * exit draws (glide) and the exit station lands. */
+	function itinerary(box, stops) {
+		var list = h('div', 'wl-itin'), run = h('i', 'wl-it-run'), hi = 0, rm = reduced();
+		stops.forEach(function (s, i) {
+			var st = h('div', 'wl-it-stop ' + s.k + (s.dec ? ' ' + s.dec : '')), b = h('div', 'wl-it-body');
+			st.appendChild(h('span', 'wl-it-dot'));
+			if (typeof s.body === 'string') b.innerHTML = s.body; else b.appendChild(s.body);
+			st.appendChild(b);
+			list.appendChild(st);
+			if (s.k === 'hit') { hi = i; run.className = 'wl-it-run ' + (s.dec || ''); }
+		});
+		list.appendChild(run);
+		var kids = list.querySelectorAll('.wl-it-stop'), tRun = hi * 45 + 120;
+		Array.prototype.forEach.call(kids, function (st, i) {
+			var k = stops[i].k, d = (k === 'exit' ? tRun + 260 : (k === 'rest' ? tRun + 420 : i * 45)) + 'ms';
+			st.style.transitionDelay = d;
+			st.firstChild.style.transitionDelay = d;
+		});
+		list.style.setProperty('--d0', (hi * 45 + 45) + 'ms');
+		run.style.transitionDelay = tRun + 'ms';
+		box.appendChild(list);
+		function c(el) { return el ? el.offsetTop + el.offsetHeight / 2 : 0; }
+		function measure() {
+			var y0 = c(kids[0]), yh = c(kids[hi]), ye = c(list.querySelector('.exit')) || yh, yr = c(list.querySelector('.rest')) || ye;
+			[['y0', y0], ['h0', yh - y0], ['y1', yh], ['h1', ye - yh], ['y2', ye], ['h2', yr - ye]].forEach(function (p) { list.style.setProperty('--' + p[0], p[1] + 'px'); });
+		}
+		if (!rm) list.classList.add('pre');
+		measure();
+		if (root.ResizeObserver) new root.ResizeObserver(measure).observe(list);
+		if (!rm) {
+			void list.offsetWidth;
+			root.requestAnimationFrame(function () { list.classList.remove('pre'); });
+		}
+		return list;
+	}
+
+	return {
+		motion: M, install: install, spring: spring, ease: ease, SpringValue: SpringValue, reduced: reduced, travelMs: travelMs,
+		Route: Route, fitCanvas: fitCanvas, strokeLine: strokeLine, Ticker: Ticker, rollNumber: rollNumber,
+		still: still, flip: flip, enter: enter, transition: transition, decide: decide, seg: seg, keyed: keyed,
+		watch: watch, Board: Board, Yard: Yard, ExitLine: ExitLine, itinerary: itinerary
+	};
+})(window);
+/* ==== junction:core end ==== */
+</script>
+<script>
+const J = Junction;
+'use strict';
+const $ = id => document.getElementById(id);
+const REDUCE_MOTION = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const TABS = ['overview', 'exits', 'rules', 'settings'];
+const SRC_LABEL = {profile: '订阅', wrl: 'WRL', module: '模块', resource: '规则集', forced: '锁定', global_proxy: '全局', direct_mode: '直连模式'};
+const GROUP_KIND = {select: '手选', 'url-test': '自动测速', fallback: '故障转移', 'load-balance': '负载均衡'};
+const MODE_CAPTION = {
+  rules: n => `按 ${n} 条规则逐条匹配，命中即分流`,
+  proxy: () => '全部流量经代理出口',
+  direct: () => '全部流量走本地宽带',
+  node: () => '代理流量全部锁定到单一节点'
+};
+const state = {
+  tab: 'overview',
+  tel: null,
+  online: null,
+  lastBytes: null,
+  lastTs: 0,
+  paused: false,
+  flowFilter: 'all',
+  shownFlows: [],
+  rowsView: [],
+  prevRowIds: null,
+  traceHost: '',
+  probeResults: {},
+  nodesView: [],
+  groupsView: [],
+  token: (() => {
+    try { localStorage.removeItem('lave_token'); } catch (_) {}
+    const rawHash = location.hash ? location.hash.slice(1) : '';
+    const hp = new URLSearchParams(rawHash);
+    const t = hp.get('token');
+    if (t) {
+      store('lave_token', t);
+      hp.delete('token');
+      const nh = hp.toString();
+      history.replaceState(null, '', location.pathname + location.search + (nh ? '#' + nh : ''));
+      return t;
+    }
+    return store('lave_token') || '';
+  })(),
+  appliedWrl: '',
+  savedRouter: null,
+  ttfb: [],
+  heroOn: null,
+  barsAt: 0,
+  sigFlows: '',
+  sigExits: '',
+  sigGroups: '',
+  sigHeatmap: '',
+  lastExitName: '',
+  nftLoaded: false,
+  docLoaded: false
+};
+
+function store(k, v) {
+  try {
+    if (v === undefined) return sessionStorage.getItem(k);
+    sessionStorage.setItem(k, v);
+  } catch (_) { /* private mode */ }
+  return null;
+}
+
+/* ---------- Networking ---------- */
+async function api(path, body, method) {
+  const opts = {headers: {'Content-Type': 'application/json'}};
+  if (state.token) opts.headers.Authorization = 'Bearer ' + state.token;
+  if (body !== undefined) { opts.method = method || 'POST'; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  if (r.status === 401) {
+    $('authBar').hidden = false;
+    throw new Error('需要 API 密钥');
+  }
+  $('authBar').hidden = true;
+  const data = await r.json().catch(() => ({ok: false, error: 'HTTP ' + r.status}));
+  if (data.ok === false || !r.ok) {
+    const err = new Error(data.error || ('HTTP ' + r.status));
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+const put = (path, body) => api(path, body, 'PUT');
+
+/** Runs an async action with a busy spinner on `btn`, double-click guard and error toast. */
+async function run(btn, fn) {
+  if (btn) {
+    if (btn.classList.contains('busy')) return;
+    btn.classList.add('busy');
+    btn.disabled = true;
+  }
+  try { await fn(); } catch (e) { toast(e.message || String(e), true); } finally {
+    if (btn) { btn.classList.remove('busy'); btn.disabled = false; }
+  }
+}
+function toast(msg, isErr) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.toggle('err', !!isErr);
+  el.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('show'), isErr ? 3800 : 2300);
+}
+
+/* ---------- Formatting ---------- */
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+function fmtBytes(n) {
+  n = Number(n || 0);
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? n.toFixed(0) : n.toFixed(1)) + ' ' + u[i];
+}
+function fmtUptime(s) {
+  s = Number(s || 0);
+  const d = Math.floor(s / 86400);
+  const hms = [Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60].map(x => String(x).padStart(2, '0')).join(':');
+  return d ? `${d} 天 ${hms}` : hms;
+}
+const tone = ms => (ms == null || ms >= 99999) ? 'bad' : ms <= 80 ? 'good' : ms <= 200 ? 'mid' : 'bad';
+const msText = ms => ms == null ? '—' : ms >= 99999 ? '超时' : ms + ' ms';
+/** Classifies by the final exit (a policy group can still resolve to DIRECT). */
+function classifyFlow(f) {
+  const exit = String(f.exit || '').toUpperCase();
+  const act = String(f.action || '').toUpperCase();
+  if (exit === 'DIRECT' || act === 'DIRECT') return 'direct';
+  if (exit.startsWith('REJECT') || act.startsWith('REJECT')) return 'reject';
+  return 'proxy';
+}
+function routeOf(f) {
+  const dec = classifyFlow(f);
+  const act = String(f.action || '');
+  const isBuiltin = /^(direct|reject|failed)/i.test(act);
+  let label = f.exit;
+  if (dec === 'direct') label = '直连';
+  else if (dec === 'reject') label = /quic/i.test(act) ? 'QUIC 回落' : /drop/i.test(act + f.exit) ? '丢弃' : '拒绝';
+  return {dec, label, via: !isBuiltin && act !== f.exit ? act : ''};
+}
+
+/* ---------- Tabs & hash routing ---------- */
+/* ⑨ Tabs: one indicator slides between tabs; pages swap inside a same-document view transition
+ * (the indicator carries view-transition-name), falling back to a 150ms fade. */
+const moveTabThumb = instant => J.seg($('tabBar'), instant);
+function switchTab(name) {
+  if (!TABS.includes(name)) name = 'overview';
+  const first = !state.tabSet, same = name === state.tab;
+  state.tabSet = true;
+  const vt = !first && !same && !!document.startViewTransition && !J.reduced();
+  const swap = () => {
+    document.querySelectorAll('#tabBar .tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
+    moveTabThumb(first || vt);
+  };
+  if (vt) J.transition(swap);
+  else {
+    swap();
+    if (!first && !same) { const pg = $('page-' + name); pg.classList.remove('fade'); void pg.offsetWidth; pg.classList.add('fade'); }
+  }
+  state.tab = name;
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', name === 'overview' ? location.pathname + location.search : '#' + name);
+  if (name === 'overview') {
+    if (state.tel) { state.sigFlows = ''; renderFlows(state.tel); }
+  } else if (name === 'exits') {
+    if (state.tel) renderExits(state.tel);
+    loadSubs().catch(() => {});
+  } else if (name === 'rules') {
+    syncGutter();
+    loadSubs().catch(() => {});
+  } else if (name === 'settings') {
+    if (!state.docLoaded) loadDoctor().catch(() => {});
+    loadPairInfo().catch(() => {});
+    if ($('advDrawer').open && !state.nftLoaded) loadNft().catch(() => {});
+  }
+}
+document.querySelectorAll('#tabBar .tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+addEventListener('hashchange', () => switchTab(location.hash.slice(1)));
+addEventListener('resize', () => moveTabThumb(true));
+
+/* ---------- ① Signal board + ②③ switchyard (Junction core) ---------- */
+const heroFaces = (() => {
+  const plain = document.querySelector('.wl-face.plain'), signal = plain.cloneNode(true);
+  signal.className = 'wl-face signal';
+  signal.setAttribute('aria-hidden', 'true');
+  signal.insertAdjacentHTML('afterbegin', '<svg class="wl-hero-lines" aria-hidden="true">' + ['.1', '.075', '.05'].map(o => `<path pathLength="1" stroke-opacity="${o}"/>`).join('') + '</svg>');
+  plain.after(signal);
+  return [plain, signal];
+})();
+const board = new J.Board($('hero'));
+const yard = new J.Yard($('yardBox'));
+/** A point at fraction f (0..1) along one yard line ('proxy' | 'direct' | 'reject'). */
+function evalTrackPoint(lane, f) { const l = yard.L[lane]; return l && l.route ? l.route.at(f) : null; }
+const heroText = (k, v) => board.text(k, v);
+function setHeroOn(on, animate) {
+  const btn = $('btnPower'), flip = !!animate && state.heroOn != null && state.heroOn !== on && !document.hidden, rise = flip && on && !J.reduced();
+  state.heroOn = on;
+  board.set(on, flip);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.setAttribute('aria-label', on ? '断开线路' : '接通线路');
+  btn.title = on ? '断开：释放局域网流量（守护进程保持运行）' : '接通：接管局域网流量';
+  if (flip) clearTimeout(state.flipT);
+  if (!btn.classList.contains('busy')) {
+    if (rise) { state.statusAt = Date.now() + 600; state.flipT = setTimeout(() => heroText('status', '正在接管'), 600); }
+    else if (!(on && Date.now() < state.statusAt)) heroText('status', on ? '正在接管' : '已暂停');
+  }
+  if (flip) clearTimeout(state.barsT);
+  if (rise) { state.barsAt = Date.now() + 600; state.barsT = setTimeout(() => board.samples(state.ttfb, 2), 600); }
+}
+function setOnline(on) {
+  if (state.online === on) return;
+  state.online = on;
+  $('brandDot').className = 'brand-dot ' + (on ? 'on' : 'off');
+  $('btnPower').disabled = !on;
+  if (!on) {
+    setHeroOn(false, true);
+    heroText('status', '连接中断 · 重试中');
+    if (yard.s) yard.update(Object.assign({}, yard.s, {live: false, flows: []}), true);
+  }
+}
+let atlas;
+function showCity(name) {
+  if (!atlas) return;
+  const text = name.toUpperCase(), tokens = text.split(/[^A-Z]+/);
+  let i = 64;
+  for (const group of atlas) {
+    let best = 0;
+    group.forEach((list, j) => list.forEach(v => {
+      const k = v.toUpperCase();
+      if (k.length > best && (/^[A-Z]+$/.test(k) ? tokens.includes(k) : text.includes(k))) {
+        best = k.length; i = j;
+      }
+    }));
+    if (best) break;
+  }
+  $('city').style.setProperty('--x', i%8*100/7+'%');
+  $('city').style.setProperty('--y', Math.floor(i/8)*100/17+'%');
+}
+fetch('/atlas.json?v=1').then(r=>r.json()).then(a=>{atlas=a;showCity(state.lastExitName||'')}).catch(()=>{});
+function renderOverview(t) {
+  const cnt = t.counters || {};
+  const s = t.summary || {};
+  $('hdrMeta').textContent = `${String(t.proxyMode || '').toUpperCase()} · ${t.topology === 'side_router' ? '旁路由' : '主路由'}`;
+  setHeroOn(t.intercept !== false, true);
+  heroText('uptime', fmtUptime(t.uptimeSecs));
+  const exitName = t.routingMode === 'direct' ? '本地宽带直连' : (t.activeExit || 'DIRECT');
+  if (exitName !== state.lastExitName) {
+    heroText('exit', exitName);
+    for (const f of heroFaces) {
+      const el = f.querySelector('[data-k="exit"]');
+      el.title = exitName;
+      el.classList.toggle('compact', exitName.length > 14);
+    }
+    showCity(exitName);
+    state.lastExitName = exitName;
+  }
+  const exitPathCap = t.routingMode === 'rules' && t.activeExitPath?.length
+    ? `当前主出口 · ${t.activeExitPath.join(' › ')}` : null;
+  heroText('cap', exitPathCap || ({direct: '全局直连', node: '已锁定节点', proxy: '全局代理出口'}[t.routingMode] || '当前主出口'));
+  heroText('sub', `${s.nodeCount || 0} 个节点 · ${s.ruleCount || 0} 条规则`);
+  board.roll('ttfb', String(cnt.ewmaTtfbMs || '—'));
+  state.ttfb = (t.ttfbSamples || []).slice(-48);
+  if (!(Date.now() < state.barsAt)) board.samples(state.ttfb, state.barsSeen ? 1 : 0);
+  state.barsSeen = true;
+  $('btnDemoBadge').hidden = !t.demoMode;
+  $('yardCaption').textContent = (MODE_CAPTION[t.routingMode] || MODE_CAPTION.rules)(s.ruleCount || 0);
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('active', b.dataset.mode === t.routingMode));
+  J.seg($('modeSeg'), !state.yardSeen);
+  const unpin = $('btnUnpinNode');
+  unpin.hidden = t.routingMode !== 'node';
+  if (t.routingMode === 'node') unpin.textContent = '已锁定 ×';
+
+  const now = Date.now();
+  const totalB = (t.bytesUp || 0) + (t.bytesDown || 0);
+  if (state.lastBytes === null) {
+    state.lastBytes = totalB; state.lastTs = now;
+  } else if (now - state.lastTs >= 900) {
+    J.rollNumber($('mSpeed'), fmtBytes(Math.max(0, (totalB - state.lastBytes) / ((now - state.lastTs) / 1000))) + '/s');
+    state.lastBytes = totalB; state.lastTs = now;
+  }
+  $('mTotal').textContent = `↑ ${fmtBytes(t.bytesUp)} · ↓ ${fmtBytes(t.bytesDown)}`;
+  const poolTot = (cnt.poolHits || 0) + (cnt.poolMisses || 0);
+  J.rollNumber($('mPool'), poolTot ? Math.round((cnt.poolHits / poolTot) * 100) + '%' : '—');
+  $('mPoolSub').textContent = `预热 ${cnt.poolPrewarmed || 0} · 回收 ${cnt.poolRecycled || 0}`;
+  const d = t.dns || {};
+  J.rollNumber($('mDns'), Number(d.queries || 0).toLocaleString());
+  $('mDnsSub').textContent = `Fake-IP ${d.fakeIpHits || 0} · 防泄漏 ${(d.aaaaFiltered || 0) + (d.httpsFiltered || 0)}`;
+  J.rollNumber($('mFlows'), String((t.activeTcp || 0) + (t.activeUdp || 0)));
+  $('mFlowsSub').textContent = `TCP ${t.activeTcp || 0} · UDP ${t.activeUdp || 0}${t.rssBytes ? ' · 内存 ' + fmtBytes(t.rssBytes) : ''}`;
+
+  const warnings = [...(t.startupWarning ? [t.startupWarning] : []), ...(cnt.configWarnings || [])];
+  const wb = $('warnBanner');
+  wb.hidden = !warnings.length;
+  if (warnings.length) wb.innerHTML = `<strong>规则告警 ${warnings.length} 条</strong><span>${warnings.slice(0, 2).map(esc).join('；')}</span>`;
+
+  // ②③ One spark per new flow, travel time from that exit's latency; mode changes throw the switch.
+  yard.update({
+    live: t.intercept !== false, mode: t.routingMode || 'rules', exit: t.activeExit || '', rules: s.ruleCount || 0,
+    counts: {proxy: cnt.forwarded || 0, direct: cnt.direct || 0, reject: cnt.rejected || 0},
+    flows: t.recentFlows || [], lat: t.latencies || {}
+  }, !!state.yardSeen);
+  state.yardSeen = true;
+}
+
+function renderFlows(t) {
+  const incoming = t.recentFlows || [];
+  const btnNew = $('btnNewFlows');
+  if (!state.paused) {
+    state.shownFlows = incoming;
+    btnNew.hidden = true;
+  } else {
+    const firstId = state.shownFlows[0]?.id;
+    const idx = firstId ? incoming.findIndex(x => x.id === firstId) : incoming.length;
+    const n = idx < 0 ? incoming.length : idx;
+    btnNew.hidden = n <= 0;
+    btnNew.textContent = `${n} 条新请求`;
+  }
+  const q = $('flowSearch').value.trim().toLowerCase();
+  const filt = state.flowFilter;
+  const rows = state.shownFlows.filter(f =>
+    (!q || String(f.host).toLowerCase().includes(q)) && (filt === 'all' || classifyFlow(f) === filt)
+  ).slice(0, 40);
+
+  const sig = filt + '|' + q + '|' + rows.map(r => r.id).join(',');
+  if (sig === state.sigFlows) return;
+  state.sigFlows = sig;
+  const prev = state.prevRowIds;
+  state.prevRowIds = new Set(rows.map(r => r.id));
+  state.rowsView = rows;
+
+  if (!rows.length) {
+    $('flowBody').innerHTML = `<tr><td colspan="5" class="empty">${q || filt !== 'all' ? '没有匹配的流量 · 按回车可直接追踪该域名' : '暂无流量经过'}</td></tr>`;
+    return;
+  }
+  // Keyed rows: survivors glide (FLIP), newcomers stagger in.
+  const tb = document.createElement('tbody');
+  J.keyed($('flowBody'), rows, f => f.id, f => {
+    const r = routeOf(f);
+    const ms = r.dec === 'reject' ? null : (f.ttfbMs ?? f.dialMs ?? null);
+    const tags = (f.poolHit ? '<span class="tag proxy">0-RTT</span>' : '') + (f.hedged ? '<span class="tag">对冲</span>' : '') + (f.failed ? '<span class="tag reject">失败</span>' : '');
+    const genLabel = generatedRuleLabel(f.ruleSource, f.ruleLine, false);
+    const src = genLabel || esc(SRC_LABEL[f.ruleSource] || f.ruleSource) + (f.ruleLine ? ' #' + f.ruleLine : '');
+    const srcCell = f.ruleSource === 'wrl' && f.ruleLine && !genLabel ? `<button class="linkish src" data-act="src" title="在编辑器中定位">${src}</button>` : `<span class="src">${src}</span>`;
+    tb.innerHTML = `<tr data-id="${esc(String(f.id))}">
+      <td class="tgt" data-act="trace" title="追踪路线"><span class="host">${esc(f.host)}</span>:${f.port}<span class="net">${esc(f.network)}</span></td>
+      <td><div class="route">${r.via ? `<span class="via">${esc(r.via)}</span>` : ''}<span class="pill ${r.dec}">${esc(r.label)}</span>${tags}</div></td>
+      <td class="col-src">${srcCell}</td>
+      <td class="num mono ${ms == null ? '' : tone(ms)}">${msText(ms)}</td>
+      <td class="col-acts"><div class="row-acts">
+        <button class="btn xs" data-act="rule" data-rule="direct">直连</button>
+        <button class="btn xs" data-act="rule" data-rule="Proxy">代理</button>
+        <button class="btn xs" data-act="rule" data-rule="reject(drop)">拦截</button>
+      </div></td>
+    </tr>`;
+    return tb.firstElementChild;
+  }, !!prev);
+}
+
+/** Label for a WRL line the router generated (plugin rules / rule subscription), or '' for the user's own rules. */
+function generatedRuleLabel(source, line, long) {
+  if (source !== 'wrl' || !line) return '';
+  const lay = state.tel?.wrlLayerOffset || 0, plug = state.tel?.wrlPluginOffset || 0;
+  if (lay && line > lay) return long ? `规则订阅第 ${line - lay} 条` : `规则订阅 #${line - lay}`;
+  return plug && line > plug ? '插件规则' : '';
+}
+
+/* ---------- Exits ---------- */
+function mergedLatency(t, name) {
+  return state.probeResults[name] ?? t.latencies?.[name] ?? null;
+}
+// ④ Exit line: stations keyed by node; the probe light visits them, then they re-sort (FLIP).
+const exitLine = new J.ExitLine($('exitList'), {pick: name => run(null, () => pinNode(name)), tone, ms: msText});
+function renderExits(t) {
+  const s = t.summary || {};
+  const nodes = (s.anytlsNodes || s.nodeOrder || []).map(name => ({name, ms: mergedLatency(t, name)}));
+  nodes.sort((a, b) => (a.ms ?? 99998) - (b.ms ?? 99998));
+  const exitSig = t.activeExit + '|' + nodes.map(n => n.name + ':' + n.ms).join(',');
+  if (exitSig !== state.sigExits) {
+    state.sigExits = exitSig;
+    state.nodesView = nodes;
+    exitLine.set(nodes, t.activeExit);
+  }
+
+  const groupMap = s.groups || {};
+  const groupOrder = s.groupOrder || Object.keys(groupMap);
+  const q = (state.groupQuery || '').trim().toLowerCase();
+  if (!state.expandedGroups) {
+    try { state.expandedGroups = JSON.parse(sessionStorage.getItem('wl_expanded_groups') || '{}') || {}; }
+    catch { state.expandedGroups = {}; }
+  }
+  const expSig = Object.keys(state.expandedGroups).filter(k => state.expandedGroups[k]).sort().join(',');
+  const latSig = nodes.map(n => n.ms).join(',');
+  const groupSig = JSON.stringify(t.choices || {}) + '|' + groupOrder.join(',') + '|' + q + '|' + expSig + '|' + latSig;
+  if (groupSig !== state.sigGroups) {
+    state.sigGroups = groupSig;
+    const allGroups = groupOrder.map(name => groupMap[name]).filter(Boolean);
+    const anyClosed = allGroups.some(g => !state.expandedGroups[g.name]);
+    if ($('btnToggleAllGroups')) $('btnToggleAllGroups').textContent = anyClosed ? '展开全部' : '收起全部';
+    if ($('groupSub')) $('groupSub').textContent = `共 ${allGroups.length} 个策略组 · 点击卡片展开切换`;
+    const resolveLeaf = name => {
+      const seen = new Set(); let cur = name;
+      for (let d = 0; d < 8 && cur && !seen.has(cur) && groupMap[cur]; d++) {
+        seen.add(cur);
+        cur = t.choices?.[cur] || groupMap[cur].proxies?.[0] || '';
+      }
+      return cur || '';
+    };
+    const groups = !q ? allGroups : allGroups.filter(g =>
+      g.name.toLowerCase().includes(q) || (g.proxies || []).some(p => p.toLowerCase().includes(q))
+    );
+    state.groupsView = groups;
+    $('groupList').innerHTML = groups.length ? groups.map((g, gi) => {
+      const cur = t.choices?.[g.name] || g.proxies?.[0] || '';
+      const leaf = groupMap[cur] ? resolveLeaf(cur) : cur;
+      const leafMs = leaf ? mergedLatency(t, leaf) : null;
+      const kind = g.type || g.kind || 'select';
+      const isOpen = !!state.expandedGroups[g.name] || !!q;
+      const proxies = g.proxies || [];
+      return `<div class="group-box${isOpen ? ' open' : ''}" data-gcard="${gi}">
+        <button class="group-head" type="button" data-gtoggle="${gi}" aria-expanded="${isOpen}">
+          <div class="group-top">
+            <span>${esc(g.name)}</span>
+            <span class="group-meta"><span class="group-cnt">${proxies.length} 项</span><span class="pill muted">${esc(GROUP_KIND[kind] || kind)}</span><span class="group-chev" aria-hidden="true"></span></span>
+          </div>
+          <div class="group-cur">
+            <span class="group-cur-main">${esc(cur || '—')}</span>
+            ${leaf && leaf !== cur ? `<span class="group-cur-leaf">› ${esc(leaf)}</span>` : ''}
+            ${leafMs != null ? `<span class="group-cur-ms ${tone(leafMs)}">${msText(leafMs)}</span>` : ''}
+          </div>
+        </button>
+        <div class="group-body">
+          <div class="choice-chips">${proxies.map((p, pi) => {
+            const ms = mergedLatency(t, p);
+            return `<button class="chip-btn${p === cur ? ' active' : ''}" type="button" data-g="${gi}" data-p="${pi}">${esc(p)}${ms != null ? `<span class="chip-ms ${p === cur ? '' : tone(ms)}">${ms >= 99999 ? '×' : ms}</span>` : ''}</button>`;
+          }).join('')}</div>
+        </div>
+      </div>`;
+    }).join('') : `<div class="empty">${q ? '没有匹配的策略组或节点' : '暂无策略组'}</div>`;
+  }
+
+  renderSmartHeatmap(t.smartRoute);
+}
+
+function renderSmartHeatmap(sr) {
+  if (!sr) return;
+  const sig = JSON.stringify([sr.enabled, sr.decisionsTotal, sr.explorationsTotal, sr.offloadsTotal, sr.stickyHitsTotal, sr.currentHour, (sr.heatmap || []).length, (sr.heatmap || []).map(r => `${r.name}:${r.samples}:${r.fastRttMs}`).join(',')]);
+  if (sig === state.sigHeatmap) return;
+  state.sigHeatmap = sig;
+
+  const badge = $('srBadge');
+  badge.className = 'pill ' + (sr.enabled ? 'direct' : 'muted');
+  badge.textContent = sr.enabled ? '已启用' : '静默观测';
+  const chk = $('chkSmartRouteLive');
+  if (chk && chk.checked !== !!sr.enabled) chk.checked = !!sr.enabled;
+  const memKb = ((sr.memoryBytes || 0) / 1024).toFixed(1);
+  $('srSub').textContent = `决策 ${sr.decisionsTotal || 0} · 探索率 ${Number(sr.exploreRatePct || 0).toFixed(2)}% · 粘性命中 ${sr.stickyHitsTotal || 0} · 跨设备分流 ${sr.offloadsTotal || 0} · 内存 ${memKb} / 256 KiB`;
+
+  const rows = sr.heatmap || [];
+  if (!rows.length) {
+    $('srHeatmap').innerHTML = '<div class="empty">暂无节点流量观测数据（仅在真实代理流完成后自动累积）</div>';
+    return;
+  }
+  const curH = Number(sr.currentHour || 0);
+  const bg = v => v == null ? 'rgba(128,128,128,0.08)' : v <= 60 ? 'rgba(34,197,94,0.38)' : v <= 120 ? 'rgba(234,179,8,0.38)' : v <= 220 ? 'rgba(249,115,22,0.42)' : 'rgba(239,68,68,0.45)';
+  let hdr = '<th style="text-align:left;padding:4px 8px;white-space:nowrap">节点</th><th style="text-align:right;padding:4px 6px;white-space:nowrap">RTT</th><th style="text-align:right;padding:4px 6px;white-space:nowrap">吞吐</th>';
+  for (let h = 0; h < 24; h++) {
+    const hh = String(h).padStart(2, '0');
+    hdr += `<th style="text-align:center;padding:3px 2px;font-size:11px;min-width:22px;${h === curH ? 'font-weight:700;text-decoration:underline' : 'opacity:0.75'}">${hh}</th>`;
+  }
+  const body = rows.slice(0, 24).map(r => {
+    let tds = `<td style="padding:4px 8px;white-space:nowrap;font-weight:500">${esc(r.name)}</td>` +
+      `<td class="num mono" style="padding:4px 6px;font-size:12px">${r.fastRttMs != null ? Math.round(r.fastRttMs) + 'ms' : '—'}</td>` +
+      `<td class="num mono" style="padding:4px 6px;font-size:12px">${r.throughputMbps != null ? r.throughputMbps.toFixed(1) + 'M' : '—'}</td>`;
+    for (let h = 0; h < 24; h++) {
+      const v = r.hoursMs?.[h];
+      const cnt = r.hourCounts?.[h] || 0;
+      const bias = r.hourBiasMs?.[h] || 0;
+      const tip = `${String(h).padStart(2, '0')}:00 · ${v != null ? `预测 ${v} ms · 偏置 ${bias >= 0 ? '+' : ''}${bias} ms · ${cnt} 样本` : '暂无样本'}`;
+      tds += `<td title="${esc(tip)}" style="text-align:center;padding:3px 1px;font-size:10px;font-family:var(--mono);border-radius:3px;background:${bg(v)}${h === curH ? ';outline:1px solid currentColor' : ''}">${v != null ? Math.round(v) : '·'}</td>`;
+    }
+    return `<tr>${tds}</tr>`;
+  }).join('');
+  $('srHeatmap').innerHTML = `<table style="width:100%;border-collapse:separate;border-spacing:2px"><thead><tr>${hdr}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+async function pollWaterfall() {
+  if (!$('wfDrawer')?.open) return;
+  try {
+    const [sumRes, listRes] = await Promise.all([api('/api/v1/waterfall/summary'), api('/api/v1/waterfall?limit=24')]);
+    const s = sumRes.summary;
+    if (s?.overall) {
+      const o = s.overall;
+      const p = x => (x && x.p50Ms != null) ? `${x.p50Ms} / ${x.p90Ms} ms` : '—';
+      $('wfKpis').innerHTML = [
+        ['总流数', `${s.totalFlows || 0} / ${s.capacity || 4096}`],
+        ['判定 p50/p90', p(o.decision)],
+        ['GeoIP DNS', p(o.geoipDnsWaitTriggered)],
+        ['建连/流开', p(o.streamOpen)],
+        ['源站首字节', p(o.originTtfb)],
+        ['总首字节', p(o.totalTtfb)],
+        ['TCP RTT', p(o.tcpRtt)]
+      ].map(([k, v]) => `<span>${k}<strong>${esc(v)}</strong></span>`).join('');
+    }
+    const rows = listRes.records || [];
+    if (!rows.length) {
+      $('wfBody').innerHTML = '<tr><td colspan="5" class="empty">暂无完成 TCP 流</td></tr>';
+      return;
+    }
+    $('wfBody').innerHTML = rows.map(r => {
+      const decUs = (r.decisionStartUs != null && r.decisionEndUs != null) ? Math.max(0, r.decisionEndUs - r.decisionStartUs) : 0;
+      const openUs = (r.decisionEndUs != null && r.streamOpenSentUs != null) ? Math.max(0, r.streamOpenSentUs - r.decisionEndUs)
+        : ((r.decisionEndUs != null && r.tcpConnectedUs != null) ? Math.max(0, r.tcpConnectedUs - r.decisionEndUs) : 0);
+      const origUs = r.firstDownByteUs != null ? Math.max(0, r.firstDownByteUs - (r.streamOpenSentUs ?? r.tcpConnectedUs ?? 0)) : 0;
+      const totUs = Math.max(1, r.firstDownByteUs || r.closedUs || 1);
+      const pct = u => Math.min(100, (u / totUs) * 100).toFixed(1) + '%';
+      const ttfbMs = r.firstDownByteUs != null ? Math.round(r.firstDownByteUs / 1000) : null;
+      const ti = r.tcpInfo ? `${(r.tcpInfo.tcpiRtt / 1000).toFixed(1)} ms · R${r.tcpInfo.tcpiTotalRetrans}` : '—';
+      const tip = `判定 ${(decUs / 1000).toFixed(1)}ms (GeoIP ${((r.geoipDnsWaitUs || 0) / 1000).toFixed(1)}ms) · 建连 ${(openUs / 1000).toFixed(1)}ms · 源站 ${(origUs / 1000).toFixed(1)}ms`;
+      return `<tr>
+        <td class="tgt"><span class="host">${esc(r.host || '—')}</span>:${r.port}</td>
+        <td><div class="route"><span class="pill ${esc(r.decision)}">${esc(r.exit || r.decision)}</span><span class="tag">${esc(r.sessionSource || 'none')}</span></div></td>
+        <td title="${esc(tip)}"><div class="wf-bar"><i class="s-dec" style="width:${pct(decUs)}"></i><i class="s-dial" style="width:${pct(openUs)}"></i><i class="${r.decision === 'direct' ? 's-dir' : 's-orig'}" style="width:${pct(origUs)}"></i></div></td>
+        <td class="num mono ${ttfbMs == null ? '' : tone(ttfbMs)}">${msText(ttfbMs)}</td>
+        <td class="num mono src">${esc(ti)}</td>
+      </tr>`;
+    }).join('');
+  } catch (_) {}
+}
+$('wfDrawer')?.addEventListener('toggle', () => { if ($('wfDrawer').open) pollWaterfall(); });
+$('btnRefreshWf')?.addEventListener('click', () => pollWaterfall());
+
+/* ---------- Telemetry polling ---------- */
+async function pollTelemetry() {
+  if (document.hidden) return;
+  try {
+    const t = await api('/api/v1/telemetry');
+    state.tel = t;
+    setOnline(true);
+    renderOverview(t);
+    if (state.tab === 'overview') {
+      renderFlows(t);
+      if (Date.now() - (state.wfAt || 0) > 3900) { state.wfAt = Date.now(); pollWaterfall(); }
+    }
+    else if (state.tab === 'exits') renderExits(t);
+  } catch (e) {
+    setOnline(false);
+    if ($('authBar').hidden === false) heroText('status', '需要 API 密钥');
+  }
+}
+
+/* ---------- Rules editor ---------- */
+const editor = $('wrlEditor');
+let gutterLines = 0;
+let errorLine = 0;
+let hlQueued = 0;
+const HL_RE = /("(?:[^"\\]|\\.)*")|(#.*$)|(@[\w-]+)|(->|\|\||&&|!)|^(version|rule|set|expect|let)\b|\b(direct|DIRECT)\b|\b(reject(?:\([\w-]*\))?|REJECT[\w-]*)|\b(Proxy)\b|\b([a-z][\w-]*)(?=\()/g;
+const HL_CLS = ['s', 'c', 'a', 'o', 'k', 'd', 'r', 'p', 'f'];
+function hlLine(line) {
+  let out = '', last = 0, m;
+  HL_RE.lastIndex = 0;
+  while ((m = HL_RE.exec(line))) {
+    if (!m[0]) { HL_RE.lastIndex++; continue; }
+    const cls = HL_CLS[m.slice(1).findIndex(Boolean)];
+    out += esc(line.slice(last, m.index)) + `<span class="t-${cls}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(line.slice(last));
+}
+function renderHighlight() {
+  hlQueued = 0;
+  const lines = editor.value.split('\n');
+  $('wrlHl').innerHTML = lines.map((l, i) => i + 1 === errorLine ? `<span class="t-err">${hlLine(l)}</span>` : hlLine(l)).join('\n') + '\n ';
+  syncScroll();
+}
+function syncScroll() {
+  $('wrlGutter').scrollTop = editor.scrollTop;
+  $('wrlHl').scrollTop = editor.scrollTop;
+  $('wrlHl').scrollLeft = editor.scrollLeft;
+}
+function syncGutter(force) {
+  const n = editor.value.split('\n').length;
+  if (force || n !== gutterLines) {
+    gutterLines = n;
+    let out = '';
+    for (let i = 1; i <= n; i++) out += (i === errorLine ? `<b>${i}</b>` : i) + '\n';
+    $('wrlGutter').innerHTML = out;
+  }
+  if (force) renderHighlight(); else if (!hlQueued) hlQueued = requestAnimationFrame(renderHighlight);
+  $('wrlDirty').hidden = editor.value === state.appliedWrl;
+}
+function gotoLine(line) {
+  const lines = editor.value.split('\n');
+  if (!line || line > lines.length) return;
+  let pos = 0;
+  for (let i = 0; i < line - 1; i++) pos += lines[i].length + 1;
+  switchTab('rules');
+  editor.focus({preventScroll: true});
+  editor.setSelectionRange(pos, pos + lines[line - 1].length);
+  const lh = parseFloat(getComputedStyle(editor).lineHeight) || 19;
+  editor.scrollTop = Math.max(0, (line - 1) * lh - editor.clientHeight / 3);
+  syncScroll();
+}
+function setErrorLine(line) {
+  errorLine = line || 0;
+  syncGutter(true);
+}
+editor.addEventListener('input', () => { if (errorLine) setErrorLine(0); else syncGutter(); });
+editor.addEventListener('scroll', syncScroll);
+editor.addEventListener('keydown', e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key === 'Enter') { e.preventDefault(); $('btnWrlCheck').click(); }
+  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); $('btnWrlApply').click(); }
+  else if (e.key === 'Tab' && !e.shiftKey && !mod) { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+});
+
+async function applyWrl(source) {
+  const res = await put('/api/v1/config', {wrlRules: source});
+  state.appliedWrl = source;
+  syncGutter();
+  return res;
+}
+async function addQuickWrl(host, action) {
+  const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(host) || host.includes(':');
+  const line = isIp ? `rule ip(${host}) @no-resolve -> ${action}` : `rule domain(${host}) -> ${action}`;
+  let base = state.appliedWrl.trim();
+  if (!base.startsWith('version')) base = 'version 1\n' + base;
+  const wasDirty = editor.value !== state.appliedWrl;
+  await applyWrl(base + '\n' + line + '\n');
+  // Keep unsaved edits in the editor and append the new rule to them as well.
+  editor.value = wasDirty ? editor.value.replace(/\s*$/, '\n') + line + '\n' : state.appliedWrl;
+  syncGutter();
+  toast('已热添加：' + line);
+  pollTelemetry();
+}
+
+/* ---------- Trace ---------- */
+const MULTI_TLD = new Set(['com.cn','net.cn','org.cn','gov.cn','edu.cn','ac.cn','co.uk','org.uk','ac.uk','gov.uk','co.jp','ne.jp','or.jp','com.hk','com.tw','org.tw','com.au','com.sg','co.kr']);
+function suggestDomainSuffix(host) {
+  const clean = String(host || '').trim().toLowerCase().replace(/^\+\.|^\*\.|^\./, '').replace(/\.$/, '');
+  if (!clean || /^(\d{1,3}\.){3}\d{1,3}(\/\d+)?$/.test(clean) || clean.includes(':')) return clean;
+  const parts = clean.split('.').filter(Boolean);
+  if (parts.length <= 2) return clean;
+  const last2 = parts.slice(-2).join('.');
+  if (MULTI_TLD.has(last2) && parts.length >= 3) return parts.slice(-3).join('.');
+  return last2;
+}
+function safeZhiduOrigin(raw) {
+  const s = String(raw || '').trim().replace(/\/+$/, '');
+  if (!s || /[@"'<>\\\s]/.test(s)) return 'https://app.zhidu.app';
+  if (/^https:\/\/[^/\s@]+$/.test(s) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(s)) return s;
+  return 'https://app.zhidu.app';
+}
+function zhiduRuleUrl(host, decision) {
+  const origin = safeZhiduOrigin(state.tel && state.tel.zhiduWorkbenchOrigin);
+  const raw = String(host || '').trim().replace(/^\[|\]$/g, '');
+  const isIp = /^(\d{1,3}\.){3}\d{1,3}(\/\d+)?$/.test(raw) || raw.includes(':');
+  const kind = isIp ? 'ip-cidr' : 'domain-suffix';
+  // Suggest opposite action to the current trace verdict (fixing misrouted traffic in 1 click).
+  const action = decision === 'direct' ? 'proxy' : 'direct';
+  const val = isIp ? (raw.includes('/') ? raw : `${raw}${raw.includes(':') ? '/128' : '/32'}`) : suggestDomainSuffix(raw);
+  const col = state.tel?.summary?.zhidu?.collectionName;
+  return `${origin}/?laveRule=1&domain=${encodeURIComponent(val || '')}&action=${action}&kind=${kind}${col ? '&collectionName=' + encodeURIComponent(col) : ''}`;
+}
+async function runTrace(target) {
+  target = String(target || '').trim();
+  if (!target) return;
+  const res = await api('/api/v1/trace', {target});
+  const e = res.explanation;
+  state.traceHost = e.host;
+  const chain = e.groupChain?.length ? `${e.groupChain.join(' › ')} › ${e.exit}` : e.exit;
+  const dr = $('traceDrawer');
+  dr.hidden = false;
+  const genLabel = generatedRuleLabel(e.ruleSource, e.ruleLine, true);
+  const srcLine = genLabel ? genLabel
+    : e.ruleSource === 'wrl' && e.ruleLine
+    ? `<button class="linkish" data-act="goto" data-line="${e.ruleLine}">自定义规则第 ${e.ruleLine} 行</button>`
+    : esc(SRC_LABEL[e.ruleSource] || e.ruleSource) + (e.ruleLine ? ` 第 ${e.ruleLine} 行` : '');
+  dr.innerHTML = `<div class="trace-head">
+      <strong>道岔行程 · <span class="mono">${esc(e.host)}:${e.port}/${esc(e.network)}</span></strong>
+      <div class="row">
+        <span class="sec-sub" style="margin:0">加规则</span>
+        <button class="btn xs" data-act="trace-rule" data-rule="direct">直连</button>
+        <button class="btn xs" data-act="trace-rule" data-rule="Proxy">代理</button>
+        <button class="btn xs" data-act="trace-rule" data-rule="reject(drop)">拦截</button>
+        <a class="btn xs" href="${esc(zhiduRuleUrl(e.host, e.decision))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none" title="在织渡工作台创建可持久发布的分流规则">同步到织渡 ↗</a>
+        <button class="btn xs" data-act="close" aria-label="关闭">✕</button>
+      </div>
+    </div>`;
+  // ⑤ Itinerary: request → rules passed over → hit (snap + 120ms dwell) → segment draws → exit → the rest.
+  const dec = esc(e.decision), line = Number(e.ruleLine) || 0, total = state.tel?.summary?.ruleCount || 0;
+  const ordered = !['forced', 'global_proxy', 'direct_mode'].includes(e.ruleSource);
+  const stops = [{k: 'origin', body: `<strong>请求 · 路由器接入</strong><div class="sec-sub">DNS 策略 ${esc(e.dnsMode)} · 判定耗时 ${(e.elapsedNs / 1000).toFixed(1)} µs</div>`}];
+  if (ordered && line > 1) stops.push({k: 'miss', body: `<span class="sec-sub">前 ${line - 1}${e.ruleSource === 'wrl' ? ' 行' : ' 条'}规则未命中</span>`});
+  stops.push({k: 'hit', dec, body: `<strong class="mono">${esc(e.ruleText || e.ruleSource)}</strong><div class="sec-sub">${srcLine} · ${esc(e.fastPath)}</div>`});
+  stops.push({k: 'exit', dec, body: `<strong>${esc(chain)}</strong> <span class="pill ${dec}" style="margin-left:4px">${({proxy: '代理', direct: '直连', reject: '拒绝'})[e.decision] || esc(e.action)}</span>${e.note ? `<div class="sec-sub">${esc(e.note)}</div>` : ''}`});
+  if (ordered) stops.push({k: 'rest', body: `<span class="sec-sub">${e.ruleSource === 'profile' && total > line ? `其后 ${total - line} 条规则未参与判定` : '其后规则未参与判定'}</span>`});
+  J.itinerary(dr, stops);
+}
+
+/* ---------- Settings ---------- */
+const SET_FIELDS = [
+  ['proxyMode', 'rcProxyMode', 'v', '透明代理模式'], ['topology', 'rcTopology', 'v', '路由拓扑'],
+  ['dnsMode', 'rcDnsMode', 'v', 'DNS 协同'], ['ipv6Mode', 'rcIpv6Mode', 'v', 'IPv6 策略'],
+  ['aclMode', 'rcAclMode', 'v', '设备分流'], ['aclIps', 'rcAclIps', 'l', '设备 IP'], ['aclMacs', 'rcAclMacs', 'l', '设备 MAC'],
+  ['proxyRouterSelf', 'rcSelf', 'b', '代理路由器自身'], ['blockDot853', 'rcDot', 'b', '拦截 DoT'],
+  ['bypassCnIp', 'rcCn', 'b', '绕过大陆 IP'], ['commonPortsOnly', 'rcCommon', 'b', '仅常用端口'],
+  ['tideSmartRoute', 'rcSmartRoute', 'b', '静默智能选路']
+];
+const splitList = v => String(v || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
+function readRouterForm() {
+  const out = {};
+  for (const [key, id, kind] of SET_FIELDS) {
+    const el = $(id);
+    out[key] = kind === 'b' ? el.checked : kind === 'l' ? splitList(el.value) : el.value;
+  }
+  return out;
+}
+function fillRouterForm(rc) {
+  const defaults = {proxyMode: 'tproxy', topology: 'main_router', dnsMode: 'dnsmasq', ipv6Mode: 'filter_aaaa', aclMode: 'all'};
+  const snap = {};
+  for (const [key, id, kind] of SET_FIELDS) {
+    const el = $(id);
+    if (kind === 'b') { el.checked = !!rc[key]; snap[key] = el.checked; }
+    else if (kind === 'l') { snap[key] = rc[key] || []; el.value = snap[key].join(', '); }
+    else { el.value = rc[key] || defaults[key]; snap[key] = el.value; }
+  }
+  state.savedRouter = snap;
+  syncSettings();
+}
+function syncSettings() {
+  $('aclFields').hidden = $('rcAclMode').value === 'all';
+  if (!state.savedRouter) return;
+  const cur = readRouterForm();
+  const changed = SET_FIELDS.filter(([key]) => JSON.stringify(cur[key]) !== JSON.stringify(state.savedRouter[key]));
+  const btn = $('btnSaveRouterCfg');
+  if (!btn.classList.contains('busy')) btn.disabled = !changed.length;
+  $('btnRevertRouterCfg').hidden = !changed.length;
+  const d = $('cfgDirty');
+  d.hidden = !changed.length;
+  d.textContent = `${changed.length} 项未保存`;
+  d.title = changed.map(c => c[3]).join('、');
+}
+function showNft(res) {
+  const routes = (res.ipRouteCommands || []).length ? '\n# 配套策略路由:\n# ' + res.ipRouteCommands.join('\n# ') : '';
+  $('nftSub').textContent = `大陆 IPv4 ${res.cnIpv4Count} · IPv6 ${res.cnIpv6Count}`;
+  $('nftPreview').textContent = (res.ruleset || '') + routes;
+  state.nftLoaded = true;
+}
+async function loadNft() {
+  showNft(await api('/api/v1/nftables/preview'));
+}
+/* Compact ISO/IEC 18004 QR SVG (Byte-M v1..v10, local zero-dep) */
+function qrSvg(t){const V=[[26,10,1,16,0,0],[44,16,1,28,0,0],[70,26,1,44,0,0],[100,18,2,32,0,0],[134,24,2,43,0,0],[172,16,4,27,0,0],[196,18,4,31,0,0],[242,22,2,38,2,39],[292,22,3,36,2,37],[346,26,4,43,1,44]],A=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]],E=new Uint8Array(512),L=new Uint8Array(256);for(let x=1,i=0;i<255;i++){E[i]=x;L[x]=i;x<<=1;if(x&256)x^=285;}for(let i=255;i<512;i++)E[i]=E[i-255];const B=new TextEncoder().encode(t);let v=0;for(let i=1;i<=V.length;i++){const[,,g1,d1,g2,d2]=V[i-1];if(4+(i<10?8:16)+B.length*8<=(g1*d1+g2*d2)*8){v=i;break;}}if(!v)return'';const[,ec,g1,d1,g2,d2]=V[v-1],cap=g1*d1+g2*d2,bi=[];const P=(u,w)=>{for(let i=w-1;i>=0;i--)bi.push(u>>>i&1);};P(4,4);P(B.length,v<10?8:16);for(const b of B)P(b,8);for(let i=0;i<Math.min(4,cap*8-bi.length);i++)bi.push(0);while(bi.length%8)bi.push(0);const D=new Uint8Array(cap);let k=0;for(let i=0;i<bi.length;i+=8){let a=0;for(let b=0;b<8;b++)a=a<<1|bi[i+b];D[k++]=a;}for(let p=0;k<cap;p++)D[k++]=p&1?17:236;const G=(a,b)=>a&&b?E[L[a]+L[b]]:0;let g=new Uint8Array([1]);for(let i=0;i<ec;i++){const n=new Uint8Array(g.length+1);for(let j=0;j<g.length;j++){n[j]^=g[j];n[j+1]^=G(g[j],E[i]);}g=n;}const R=u=>{const r=new Uint8Array(ec);for(const b of u){const f=b^r[0];r.copyWithin(0,1);r[ec-1]=0;if(f)for(let j=0;j<ec;j++)r[j]^=G(g[j+1],f);}return r;};const db=[],eb=[];let o=0;for(let i=0;i<g1;i++){const s=D.subarray(o,o+d1);o+=d1;db.push(s);eb.push(R(s));}for(let i=0;i<g2;i++){const s=D.subarray(o,o+d2);o+=d2;db.push(s);eb.push(R(s));}const C=[];for(let i=0;i<Math.max(d1,d2);i++)for(const b of db)if(i<b.length)C.push(b[i]);for(let i=0;i<ec;i++)for(const b of eb)C.push(b[i]);const sz=v*4+17,fn=new Uint8Array(sz*sz),m=new Uint8Array(sz*sz);const sf=(r,c,d)=>{if(r>=0&&r<sz&&c>=0&&c<sz){fn[r*sz+c]=1;m[r*sz+c]=d?1:0;}};const fd=(y0,x0)=>{for(let y=-1;y<=7;y++)for(let x=-1;x<=7;x++){const q=Math.max(Math.abs(y-3),Math.abs(x-3));sf(y0+y,x0+x,q!==2&&q!==4);}};fd(0,0);fd(0,sz-7);fd(sz-7,0);for(let i=8;i<sz-8;i++){sf(6,i,i%2===0);sf(i,6,i%2===0);}for(const ry of A[v-1])for(const rx of A[v-1]){if((ry<=8&&rx<=8)||(ry<=8&&rx>=sz-9)||(ry>=sz-9&&rx<=8))continue;for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)sf(ry+y,rx+x,Math.max(Math.abs(y),Math.abs(x))!==1);}for(let i=0;i<=8;i++)if(i!==6){sf(8,i,0);sf(i,8,0);}for(let i=0;i<8;i++)sf(8,sz-1-i,0);for(let i=0;i<7;i++)sf(sz-1-i,8,0);sf(sz-8,8,1);if(v>=7){let r=v<<12;for(let i=17;i>=12;i--)if(r&1<<i)r^=7973<<i-12;const b=v<<12|r;for(let i=0;i<18;i++){const d=b>>>i&1,a=i/3|0,c=i%3+sz-11;sf(a,c,d);sf(c,a,d);}}let ix=0,tt=C.length*8;for(let rt=sz-1;rt>=1;rt-=2){if(rt===6)rt=5;const up=(rt+1&2)===0;for(let s=0;s<sz;s++){const r=up?sz-1-s:s;for(let dx=0;dx<2;dx++){const c=rt-dx;if(fn[r*sz+c])continue;m[r*sz+c]=ix<tt?(C[ix>>>3]>>>7-(ix&7)&1):0;ix++;}}}for(let r=0;r<sz;r++)for(let c=0;c<sz;c++)if(!fn[r*sz+c]&&(r+c)%2===0)m[r*sz+c]^=1;const F=0x5412,tl=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];for(let i=0;i<15;i++)m[tl[i][0]*sz+tl[i][1]]=F>>>14-i&1;for(let i=0;i<7;i++)m[(sz-1-i)*sz+8]=F>>>14-i&1;for(let i=0;i<8;i++)m[8*sz+sz-8+i]=F>>>7-i&1;const q=4,vb=sz+8,pa=[];for(let r=0;r<sz;r++)for(let c=0;c<sz;){if(!m[r*sz+c]){c++;continue;}const st=c;while(c<sz&&m[r*sz+c])c++;pa.push(`M${st+q},${r+q}h${c-st}v1h-${c-st}z`);}return`<svg viewBox="0 0 ${vb} ${vb}" width="164" height="164" style="display:block;border-radius:10px;background:#fff;border:1px solid var(--border);shape-rendering:crispEdges;stroke:none;stroke-width:0" role="img" aria-label="Lave 软路由配对二维码"><rect width="${vb}" height="${vb}" fill="#fff" stroke="none"/><path d="${pa.join('')}" fill="#000" stroke="none"/></svg>`;}
+
+async function copyText(t){if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);return;}const a=document.createElement('textarea');a.value=t;a.readOnly=true;a.style.cssText='position:fixed;top:-9999px;opacity:0';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)throw new Error('clipboard');}
+let lastPairUri='';
+function renderPairInfo(p){lastPairUri=p.pairUri||'';const b=$('pairBadge');b.className='pill '+(p.lanReachable?'direct':'muted');b.textContent=p.lanReachable?(p.hasSecret?'局域网已就绪（含密钥）':'局域网已就绪'):'仅本机环回';$('btnEnableLanPair').hidden=!!p.lanReachable;$('btnCopyPairUri').hidden=!lastPairUri;const h=(p.lanIps||[]).length?p.lanIps.map(ip=>`<span class="mono">${esc(ip)}:${p.port}</span>`).join(' · '):`<span class="mono">${esc(p.preferredHost)}:${p.port}</span>`;$('pairBody').innerHTML=`${p.lanReachable&&lastPairUri?`<div style="flex:0 0 auto">${qrSvg(lastPairUri)}</div>`:''}<div style="flex:1;min-width:220px;display:grid;gap:6px"><div><strong>局域网地址</strong>：${h}</div><div class="sec-sub" style="margin:0">${p.lanReachable?'在 iPhone / Mac 版 Lave「设置 → 软路由」点击「扫码配对」扫描左侧二维码，即可秒连并同步织渡配置。':'当前 API 仅监听本机 127.0.0.1，手机无法直连。点击右上角「一键开启局域网协同」将自动监听局域网并生成随机安全密钥。'}</div>${p.lanReachable&&p.hasSecret?'<div class="sec-sub" style="margin:0">安全提示：二维码包含本机 API 密钥，请勿截屏分享。</div>':''}</div>`;}
+async function loadPairInfo(){renderPairInfo(await api('/api/v1/pair-info'));}
+$('btnEnableLanPair')?.addEventListener('click',e=>run(e.currentTarget,async()=>{const r=await api('/api/v1/pair/enable-lan',{});if(r.pairUri){try{const s=new URL(r.pairUri).searchParams.get('secret');if(s){state.token=s;store('lave_token',s);}}catch{}}renderPairInfo(r);toast(r.restarting?'已开启局域网协同并生成安全密钥，服务正在热重载…':'已开启局域网协同并生成安全密钥');if(r.restarting)setTimeout(()=>loadPairInfo().catch(()=>{}),2500);}));
+$('btnCopyPairUri')?.addEventListener('click',async()=>{if(!lastPairUri)return;try{await copyText(lastPairUri);toast('已复制配对链接');}catch{toast('复制失败，请检查浏览器剪贴板权限',true);}});
+
+/* System check: daemon self-checks + `laved tune` items (same engine as LuCI), problems first. */
+let tuneReport = null;
+async function loadDoctor() {
+  state.docLoaded = true;
+  const [doc, tune] = await Promise.all([api('/api/v1/doctor', {}).catch(() => null), api('/api/v1/tune').catch(() => null)]);
+  tuneReport = tune;
+  const rows = (tune?.items || []).map(it => ({state: it.status, title: it.title, detail: it.detail, wrap: true,
+    fix: it.status !== 'ok' ? it.fix : '', manual: it.status !== 'ok' && it.fix && !it.auto ? it.id : ''}));
+  (doc?.checks || []).forEach(c => rows.push({state: c.ok ? 'ok' : 'problem', title: c.title, detail: c.detail}));
+  const rank = {problem: 0, suggest: 1, ok: 2};
+  rows.sort((a, b) => rank[a.state] - rank[b.state]);
+  const bad = rows.filter(r => r.state === 'problem').length, opt = rows.filter(r => r.state === 'suggest').length;
+  const sum = $('docSummary');
+  sum.hidden = !rows.length;
+  sum.className = 'pill ' + (bad ? 'reject' : opt ? 'warn' : 'direct');
+  sum.textContent = bad ? `${bad} 项有问题` : opt ? `${opt} 项可优化` : '全部正常';
+  $('doctorGrid').innerHTML = rows.map(r =>
+    `<div class="doc-item${r.state === 'problem' ? ' bad' : r.state === 'suggest' ? ' warn' : ''}${r.wrap ? ' multi' : ''}" title="${esc(r.detail)}"><i></i><div><strong>${esc(r.title)}</strong><div class="sec-sub">${esc(r.detail)}</div>${r.fix ? `<div class="doc-fix">修复：${esc(r.fix)}</div>` : ''}${r.manual ? `<button class="btn sm doc-btn" data-tune="${esc(r.manual)}">单独修复</button>` : ''}</div></div>`
+  ).join('');
+  const n = tune?.oneClick?.length || 0;
+  $('btnTune').hidden = !n;
+  $('btnTune').textContent = `一键优化（${n} 项）`;
+  tuneIdle();
+  if (tune?.job?.state === 'running') followTune(tune.job.kind === 'undo' ? '撤销优化' : '一键优化');
+}
+function tuneFoot(html) { const f = $('tuneFoot'); f.hidden = !html; f.innerHTML = html || ''; }
+const tuneBtns = (go, label) => `<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sm" data-tune-cancel>取消</button><button class="btn sm primary" ${go}>${label}</button></div>`;
+function tuneIdle() {
+  const u = tuneReport?.undo;
+  tuneFoot(u ? `<span class="sec-sub">已优化：${esc(u.items.join('、'))} · <button class="linkish" data-undo>撤销，恢复原值</button></span>` : '');
+}
+function confirmTune(items) {
+  if (!items.length) return;
+  const notes = [];
+  if (items.some(i => i.needsNetwork)) notes.push('需要联网下载软件包，可能要一两分钟。');
+  if (items.some(i => i.restartsLave)) notes.push('完成后 Lave 会重启一次，代理连接和本页面会短暂断开。');
+  notes.push('每一处改动都会先记下原值，随时可以撤销。');
+  tuneFoot(`<ul class="tune-list">${items.map(i => `<li><strong>${esc(i.title)}</strong>：${esc(i.fix)}</li>`).join('')}</ul><div class="sec-sub">${notes.join('')}</div>${tuneBtns(`data-tune-go="${esc(items.map(i => i.id).join(','))}"`, '开始')}`);
+}
+async function startTune(path, ids, label) {
+  tuneFoot(`<span class="sec-sub">${esc(label)}：准备中…</span>`);
+  try { await api(path, {ids}); } catch (e) { tuneFoot(`<span class="bad">${esc(e.message)}</span>`); return; }
+  followTune(label);
+}
+/* The worker runs detached on the router; while it restarts Lave this page just misses a few polls. */
+function followTune(label) {
+  let idle = 0, misses = 0;
+  const poll = async () => {
+    let job;
+    try { job = await api('/api/v1/tune/status'); misses = 0; } catch {
+      if (++misses < 60) { setTimeout(poll, 2000); return; }
+      job = {state: 'failed', step: '连不上守护进程，请稍后刷新查看结果'};
+    }
+    if (!job.state || job.state === 'idle') {
+      if (++idle <= 8) { setTimeout(poll, 1000); return; }
+      job = {state: 'failed', step: '任务没有启动，请重新体检后再试'};
+    }
+    if (job.state === 'running') { tuneFoot(`<span class="sec-sub">${esc(label)}：${esc(job.step || '处理中…')}</span>`); setTimeout(poll, 1000); return; }
+    const res = job.results || [];
+    tuneFoot(`${res.length ? `<ul class="tune-list">${res.map(r => `<li class="${r.ok ? '' : 'bad'}"><strong>${r.ok ? '✓' : '✗'} ${esc(r.title)}</strong>：${esc(r.message)}</li>`).join('')}</ul>` : `<div class="${job.state === 'failed' ? 'bad' : ''}">${esc(job.step || '')}</div>`}<div class="row" style="justify-content:flex-end"><button class="btn sm primary" data-tune-done>好</button></div>`);
+  };
+  setTimeout(poll, 600);
+}
+
+async function loadInitialConfig() {
+  const c = await api('/api/v1/config');
+  const pristine = editor.value === state.appliedWrl;
+  state.appliedWrl = c.wrlRules || '';
+  if (pristine) editor.value = state.appliedWrl;
+  syncGutter(true);
+  $('chkQuic').checked = !!c.preferReliableGoogle;
+  fillRouterForm(c.routerConfig || {});
+}
+
+/* ---------- Bindings ---------- */
+$('authForm').addEventListener('submit', e => {
+  e.preventDefault();
+  state.token = $('tokenInput').value.trim();
+  store('lave_token', state.token);
+  loadInitialConfig().catch(() => {});
+  pollTelemetry();
+});
+/** Applies a live config change, confirms it and refreshes telemetry. */
+async function setConfig(body, msg) {
+  await put('/api/v1/config', body);
+  toast(msg);
+  pollTelemetry();
+}
+document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
+  if (state.tel?.routingMode !== b.dataset.mode) {
+    run(null, () => setConfig({routingMode: b.dataset.mode, forcedNode: null}, {rules: '已切至按规则分流', proxy: '已切至全局代理', direct: '已切至全局直连'}[b.dataset.mode]));
+  }
+}));
+$('btnUnpinNode').addEventListener('click', () => run(null, () => setConfig({routingMode: 'rules', forcedNode: null}, '已取消锁定，回到按规则分流')));
+$('btnResetNet').addEventListener('click', e => run(e.currentTarget, async () => {
+  const res = await api('/api/v1/network/reset', {});
+  toast(`已重置连接池与 DNS（纪元 #${res.networkEpoch}）`);
+  pollTelemetry();
+}));
+
+document.querySelectorAll('#flowFilterSeg button').forEach(b => b.addEventListener('click', () => {
+  state.flowFilter = b.dataset.f;
+  document.querySelectorAll('#flowFilterSeg button').forEach(x => x.classList.toggle('active', x === b));
+  J.seg($('flowFilterSeg'));
+  $('flowBody').textContent = '';
+  state.sigFlows = '';
+  if (state.tel) renderFlows(state.tel);
+}));
+function setPaused(p) {
+  state.paused = p;
+  const b = $('btnPauseFlows');
+  b.textContent = p ? '继续' : '暂停';
+  b.setAttribute('aria-pressed', String(p));
+  if (!p && state.tel) { state.sigFlows = ''; renderFlows(state.tel); }
+}
+$('btnPauseFlows').addEventListener('click', () => setPaused(!state.paused));
+$('btnNewFlows').addEventListener('click', () => setPaused(false));
+const search = $('flowSearch');
+search.addEventListener('input', () => { state.sigFlows = ''; if (state.tel) renderFlows(state.tel); });
+search.addEventListener('keydown', e => {
+  if (e.key === 'Enter') run(null, () => runTrace(search.value));
+  else if (e.key === 'Escape') { search.value = ''; search.dispatchEvent(new Event('input')); search.blur(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  e.preventDefault();
+  switchTab('overview');
+  search.focus();
+});
+$('flowBody').addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  const tr = e.target.closest('tr[data-id]');
+  if (!el || !tr) return;
+  const f = state.rowsView.find(x => String(x.id) === tr.dataset.id);
+  if (!f) return;
+  if (el.dataset.act === 'trace') run(null, () => runTrace(`${f.host}:${f.port}/${f.network}`));
+  else if (el.dataset.act === 'src') gotoLine(f.ruleLine);
+  else if (el.dataset.act === 'rule') run(el, () => addQuickWrl(f.host, el.dataset.rule));
+});
+$('traceDrawer').addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  if (el.dataset.act === 'close') $('traceDrawer').hidden = true;
+  else if (el.dataset.act === 'goto') gotoLine(Number(el.dataset.line));
+  else if (el.dataset.act === 'trace-rule' && state.traceHost) run(el, () => addQuickWrl(state.traceHost, el.dataset.rule));
+});
+
+// Exits
+const pinNode = name => setConfig({routingMode: 'node', forcedNode: name}, '已锁定节点：' + name);
+const saveExpandedGroups = () => {
+  try { sessionStorage.setItem('wl_expanded_groups', JSON.stringify(state.expandedGroups || {})); } catch {}
+};
+$('groupSearch')?.addEventListener('input', e => {
+  state.groupQuery = e.target.value || '';
+  state.sigGroups = '';
+  if (state.tel) renderExits(state.tel);
+});
+$('btnToggleAllGroups')?.addEventListener('click', () => {
+  const s = state.tel?.summary || {}, gm = s.groups || {}, order = s.groupOrder || Object.keys(gm);
+  const exp = state.expandedGroups || {};
+  const anyClosed = order.some(n => !exp[n]);
+  state.expandedGroups = anyClosed ? Object.fromEntries(order.map(n => [n, true])) : {};
+  saveExpandedGroups();
+  state.sigGroups = '';
+  if (state.tel) renderExits(state.tel);
+});
+$('groupList').addEventListener('click', e => {
+  const tog = e.target.closest('[data-gtoggle]');
+  if (tog) {
+    const g = state.groupsView?.[Number(tog.dataset.gtoggle)];
+    const card = tog.closest('.group-box');
+    if (g && card) {
+      const nowOpen = !card.classList.contains('open');
+      card.classList.toggle('open', nowOpen);
+      tog.setAttribute('aria-expanded', String(nowOpen));
+      state.expandedGroups = state.expandedGroups || {};
+      if (nowOpen) { state.expandedGroups[g.name] = true; J.enter(card.querySelectorAll('.chip-btn')); }
+      else delete state.expandedGroups[g.name];
+      saveExpandedGroups();
+      const s = state.tel?.summary || {}, gm = s.groups || {}, order = s.groupOrder || Object.keys(gm);
+      if ($('btnToggleAllGroups')) $('btnToggleAllGroups').textContent = order.some(n => !state.expandedGroups[n]) ? '展开全部' : '收起全部';
+    }
+    return;
+  }
+  const chip = e.target.closest('[data-g]');
+  if (!chip || chip.classList.contains('active')) return;
+  const g = state.groupsView[Number(chip.dataset.g)];
+  const p = g?.proxies?.[Number(chip.dataset.p)];
+  if (!p) return;
+  run(null, () => setConfig({choices: {[g.name]: p}}, `${g.name} → ${p}`));
+});
+$('btnProbe').addEventListener('click', e => run(e.currentTarget, async () => {
+  const {jobId} = await api('/api/v1/probe/start', {});
+  const bar = $('probeBar'), fill = $('probeFill'), job = {res: {}, done: false};
+  bar.classList.add('show'); fill.style.transform = 'scaleX(.1)';
+  exitLine.probe(job);
+  $('probeSub').textContent = '并发测速中…';
+  try {
+    for (let p = {}; !p.done;) {
+      await new Promise(r => setTimeout(r, 220));
+      p = await api('/api/v1/probe/' + jobId);
+      (p.results || []).forEach(r => { job.res[r.name] = state.probeResults[r.name] = r.ok ? r.latencyMs : 99999; });
+      fill.style.transform = `scaleX(${Math.max(.1, p.completed / Math.max(1, p.total))})`;
+      $('probeSub').textContent = p.done ? `测速完成 · ${p.completed}/${p.total} · ${p.elapsedMs} ms` : `测速中 ${p.completed}/${p.total}…`;
+      if (state.tel && state.tab === 'exits') renderExits(state.tel);
+    }
+    pollTelemetry();
+  } finally {
+    job.done = true;
+    setTimeout(() => bar.classList.remove('show'), 500);
+  }
+}));
+$('btnPickFast').addEventListener('click', e => run(e.currentTarget, async () => {
+  const t = state.tel;
+  if (!t) return;
+  const best = (t.summary?.anytlsNodes || t.summary?.nodeOrder || [])
+    .map(name => [name, mergedLatency(t, name)])
+    .filter(([, ms]) => ms != null && ms < 99999)
+    .sort((a, b) => a[1] - b[1])[0];
+  if (!best) { toast('暂无时延数据，请先点击「测速」'); return; }
+  await pinNode(best[0]);
+}));
+$('chkSmartRouteLive')?.addEventListener('change', e => run(null, async () => {
+  try {
+    await api('/api/v1/smart-route/mode', {enabled: e.target.checked});
+    toast(e.target.checked ? '已开启静默智能选路（仅 url-test 组）' : '已关闭静默智能选路（保留 24h 模型）');
+    pollTelemetry();
+  } catch (err) { e.target.checked = !e.target.checked; throw err; }
+}));
+
+// Rules
+$('chkQuic').addEventListener('change', e => run(null, async () => {
+  try {
+    await put('/api/v1/config', {preferReliableGoogle: e.target.checked});
+    toast(e.target.checked ? 'QUIC 秒退 H2 已开启' : 'QUIC 秒退 H2 已关闭');
+  } catch (err) { e.target.checked = !e.target.checked; throw err; }
+}));
+$('btnWrlCheck').addEventListener('click', e => run(e.currentTarget, async () => {
+  const el = $('wrlDiag');
+  try {
+    const r = (await api('/api/v1/wrl/check', {source: editor.value})).report;
+    setErrorLine(0);
+    const diags = (r.diagnostics || []).map(d => `<li><button class="linkish" data-line="${d.line}">第 ${d.line} 行</button> [${esc(d.code)}] ${esc(d.message)}</li>`).join('');
+    el.innerHTML = `<div class="banner ${diags ? 'warn' : 'ok'}"><div><strong>编译通过</strong> · ${r.ruleCount} 条规则 · ${r.setCount} 个集合 · ${r.passedExpectations} 条断言通过${diags ? '<ul>' + diags + '</ul>' : ' · 0 告警'}</div></div>`;
+  } catch (err) {
+    if (!err.data) throw err;
+    const line = err.data.line;
+    setErrorLine(line);
+    el.innerHTML = `<div class="banner err"><div>${line ? `<button class="linkish" data-line="${line}"><strong>第 ${line} 行</strong></button>：` : ''}${esc(err.message)}</div></div>`;
+    if (line) gotoLine(line);
+  }
+}));
+$('wrlDiag').addEventListener('click', e => {
+  const b = e.target.closest('[data-line]');
+  if (b) gotoLine(Number(b.dataset.line));
+});
+$('btnWrlApply').addEventListener('click', e => run(e.currentTarget, async () => {
+  try {
+    const res = await applyWrl(editor.value);
+    setErrorLine(0);
+    $('wrlDiag').innerHTML = '';
+    toast(`规则已原子热生效（纪元 #${res.configEpoch}）`);
+    pollTelemetry();
+  } catch (err) {
+    if (err.data?.line) { setErrorLine(err.data.line); gotoLine(err.data.line); }
+    throw new Error('未应用，旧规则仍在运行：' + err.message);
+  }
+}));
+// Settings
+$('routerForm').addEventListener('input', syncSettings);
+$('routerForm').addEventListener('change', syncSettings);
+$('btnRevertRouterCfg').addEventListener('click', () => { if (state.savedRouter) fillRouterForm(state.savedRouter); });
+$('btnSaveRouterCfg').addEventListener('click', e => run(e.currentTarget, async () => {
+  const payload = readRouterForm();
+  const res = await put('/api/v1/router-config', payload);
+  state.savedRouter = payload;
+  showNft(res);
+  toast(res.persisted
+    ? '已写入路由器配置，服务正在重启以应用防火墙与 DNS…'
+    : state.tel?.demoMode ? '演示模式：仅在内存中预览，未写入路由器' : '已在内存中更新（未检测到 UCI，重启后失效）');
+  pollTelemetry();
+}).then(syncSettings));
+$('advDrawer').addEventListener('toggle', e => { if (e.target.open && !state.nftLoaded) run(null, loadNft); });
+$('btnDoctor').addEventListener('click', e => run(e.currentTarget, loadDoctor));
+$('btnTune').addEventListener('click', () => confirmTune((tuneReport?.items || []).filter(i => tuneReport.oneClick.includes(i.id))));
+$('doctorPanel').addEventListener('click', e => {
+  const t = e.target.closest('[data-tune],[data-tune-go],[data-tune-cancel],[data-tune-done],[data-undo],[data-undo-go]');
+  if (!t) return;
+  e.preventDefault();
+  const d = t.dataset;
+  if (d.tune !== undefined) confirmTune(tuneReport.items.filter(i => i.id === d.tune));
+  else if (d.tuneGo !== undefined) startTune('/api/v1/tune/apply', d.tuneGo.split(',').filter(Boolean), '一键优化');
+  else if (d.tuneCancel !== undefined) tuneIdle();
+  else if (d.tuneDone !== undefined) loadDoctor().catch(() => {});
+  else if (d.undo !== undefined) tuneFoot(`<span>把这些设置恢复成优化前的值：${esc(tuneReport.undo.items.join('、'))}。已经装上的软件包会保留。</span>${tuneBtns('data-undo-go', '撤销')}`);
+  else if (d.undoGo !== undefined) startTune('/api/v1/tune/undo', [], '撤销优化');
+});
+$('btnRefreshNft').addEventListener('click', e => run(e.currentTarget, loadNft));
+$('btnCopyNft').addEventListener('click', () => run(null, async () => {
+  await copyText($('nftPreview').textContent || '');
+  toast('已复制 nftables 规则');
+}));
+
+// Master switch
+$('btnPower').addEventListener('click', e => {
+  const btn = e.currentTarget;
+  const next = !(state.tel?.intercept !== false);
+  heroText('status', next ? '正在接通' : '正在断开');
+  run(btn, async () => {
+    try {
+      await api('/api/v1/switch', {on: next});
+    } catch (err) {
+      setHeroOn(state.tel?.intercept !== false, true);
+      throw err;
+    }
+    if (state.tel) state.tel.intercept = next;
+    btn.classList.remove('busy');
+    setHeroOn(next, true);
+    toast(next ? '已接通：局域网流量按道岔表分流' : '已断开：局域网流量恢复直连，面板保持可用');
+    pollTelemetry();
+  });
+});
+
+/* ---------- Subscriptions (rules / nodes) ---------- */
+const ICON_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V11a6 6 0 0 1 6-6h8"/><path d="M16 2l3 3-3 3"/><path d="M5 15a4 4 0 0 0 4 4h6"/></svg>';
+const ICON_NODES = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="20" r="2"/><path d="M7 7l3 3M17 7l-3 3M12 15v3"/></svg>';
+const SUB_TEXT = {
+  rules: {
+    title: '规则订阅', invite: '接入规则订阅', idle: '当前只使用你的自定义规则', icon: ICON_LINK,
+    desc: '粘贴织渡「发布」页的订阅地址，或任意 Clash / Mihomo、Surge、Loon 配置链接。路由器会在本机解析、展开其中的远程规则列表并定时更新；你写的自定义规则始终优先。',
+    placeholder: 'https://sub.zhidu.app/s/…/loon.conf',
+    paste: ['粘贴规则文本，转换后追加到自定义规则', '粘贴 Clash / Surge / sing-box 规则或 AdGuard 列表，如 DOMAIN-SUFFIX,github.com,Proxy', '转换并追加'],
+    stats: st => [['规则', st.mainRuleCount ?? st.ruleCount], ['外部列表', st.listCount], ['列表条目', st.listRuleCount]]
+  },
+  nodes: {
+    title: '织渡 / 节点订阅', invite: '接入织渡或机场订阅', idle: '尚未接入织渡或机场订阅', icon: ICON_NODES,
+    desc: '粘贴织渡「订阅交付」的 Lave 专属链接（lave.json）或 Mihomo 链接（将自动升级为原生 Lave 完整配置），也支持任意 Clash / Base64 / anytls:// · trojan:// · ss:// 订阅。支持 ETag/304 轻量检测，TPROXY 与 TUN 均零断网热切换。',
+    placeholder: 'https://sub.zhidu.app/s/…/lave.json',
+    paste: ['没有链接？粘贴订阅内容一次性导入', '粘贴 Lave routing.json / Mihomo YAML / Base64 / anytls:// · trojan:// · ss:// 链接', '解析并切换'],
+    stats: st => [['节点', st.nodeCount], ['策略组', st.groupCount], ['规则', st.ruleCount]]
+  }
+};
+const INTERVALS = [[6, '每 6 小时'], [12, '每 12 小时'], [24, '每天'], [72, '每 3 天'], [168, '每周']];
+const subs = {rules: {st: null, editing: false, paste: false}, nodes: {st: null, editing: false, paste: false}};
+
+function relTime(ms) {
+  if (!ms) return '尚未更新';
+  const d = Math.max(0, (Date.now() - ms) / 1000);
+  return d < 60 ? '刚刚更新' : d < 3600 ? `${Math.floor(d / 60)} 分钟前更新` : d < 86400 ? `${Math.floor(d / 3600)} 小时前更新` : `${Math.floor(d / 86400)} 天前更新`;
+}
+function clockText(ms) {
+  if (!ms) return '';
+  const t = new Date(ms), now = new Date();
+  const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  const day = Math.round((new Date(t.toDateString()) - new Date(now.toDateString())) / 86400000);
+  return day <= 0 ? `今天 ${hm}` : day === 1 ? `明天 ${hm}` : `${t.getMonth() + 1} 月 ${t.getDate()} 日 ${hm}`;
+}
+function usageHtml(u) {
+  if (!u || (!u.total && !u.expire)) return '';
+  const used = (u.upload || 0) + (u.download || 0);
+  const pct = u.total ? Math.min(100, (used / u.total) * 100) : 0;
+  const exp = u.expire ? `${new Date(u.expire * 1000).toLocaleDateString('zh-CN')} 到期` : '';
+  return `<div class="sub-usage">${u.total ? `已用 ${fmtBytes(used)} / ${fmtBytes(u.total)}` : ''}${u.total && exp ? ' · ' : ''}${exp}
+    ${u.total ? `<div class="bar"><i class="${pct > 90 ? 'hot' : ''}" style="width:${pct.toFixed(1)}%"></i></div>` : ''}</div>`;
+}
+/** One-off paste: node content replaces the profile; rule text is appended to custom rules. */
+function pasteHtml(kind) {
+  const [toggle, placeholder, button] = SUB_TEXT[kind].paste;
+  return `<div style="margin-top:12px"><button class="linkish sub-paste" type="button" data-act="paste">${subs[kind].paste ? '收起' : toggle}</button></div>
+    ${subs[kind].paste ? `<textarea class="code" data-k="paste" rows="5" spellcheck="false" style="margin-top:10px" placeholder="${placeholder}"></textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn primary sm" type="button" data-act="convert">${button}</button></div>` : ''}`;
+}
+function renderSub(kind) {
+  const el = $('sub-' + kind);
+  const sub = subs[kind], st = sub.st, T = SUB_TEXT[kind];
+  if (!el || !st) return;
+  const open = el.querySelector('details.menu[open]') !== null;
+  if (!st.linked || sub.editing) {
+    el.innerHTML = `<div class="sub-head"><span class="sub-icon">${T.icon}</span><div class="sub-titles">
+        <div class="sec-title">${sub.editing ? '更换订阅地址' : T.invite}</div><div class="sec-sub">${sub.editing ? '当前：' + esc(st.urlHint) : T.idle}</div></div></div>
+      <p class="sub-desc">${T.desc}</p>
+      <form class="sub-form" data-act="link">
+        <input class="inp" name="url" type="url" inputmode="url" placeholder="${T.placeholder}" required autocomplete="off" spellcheck="false" aria-label="订阅地址">
+        <button class="btn primary sm" type="submit">${sub.editing ? '保存并更新' : '接入'}</button>
+        ${sub.editing ? '<button class="btn sm" type="button" data-act="cancel">取消</button>' : ''}
+      </form>
+      ${st.lastError && !sub.editing ? `<div class="sub-note bad">${esc(st.lastError)}</div>` : ''}
+      ${sub.editing ? '' : pasteHtml(kind)}`;
+    return;
+  }
+  const stats = st.stats || {}, z = st.zhidu || null;
+  const firstLoad = st.updating && !st.lastOkMs;
+  const notes = [];
+  if (st.autoUpgradedFrom) notes.push(`<div class="sub-note">已自动将织渡 ${esc(st.autoUpgradedFrom)} 升级为原生 Lave 配置（lave.json）。</div>`);
+  if (z && z.omittedNodes && z.omittedNodes.length) {
+    const items = z.omittedNodes.map(x => `<li><span class="mono">${esc(x.name)}</span> (${esc(x.type)})${x.reason ? ' — ' + esc(x.reason) : ''}</li>`).join('');
+    notes.push(`<details class="sub-note mid"><summary style="cursor:pointer">织渡已略过 ${z.omittedNodes.length} 个 Lave 暂不支持的协议节点（点击展开明细）</summary><ul style="margin:6px 0 0 18px;padding:0">${items}</ul></details>`);
+  }
+  if (z && z.droppedRules) notes.push(`<div class="sub-note">已自动忽略 ${Number(z.droppedRules).toLocaleString()} 条桌面进程规则（路由器端不适用）。</div>`);
+  if (stats.geoCnAutoSynced) notes.push(`<div class="sub-note">已自动从织渡同步大陆 IP 库（用户态 ${Number(stats.geoCnCount || 0).toLocaleString()} 段 · 内核 IPv4 ${Number(stats.geoCnV4Count || 0).toLocaleString()} 段），GEOIP,CN 与内核绕过均已就绪。</div>`);
+  if (stats.geoCnSyncError) notes.push(`<div class="sub-note mid">大陆 IP 库自动补齐失败（${esc(stats.geoCnSyncError)}），下次刷新将自动重试。</div>`);
+  if (st.lastError) notes.push(`<div class="sub-note bad">更新失败：${esc(st.lastError)}${st.lastOkMs ? '。仍在使用上次的' + (kind === 'rules' ? '规则' : '节点') : ''}</div>`);
+  if ((stats.failedLists || []).length) notes.push(`<div class="sub-note mid">${stats.failedLists.length} 份外部列表未能下载：${stats.failedLists.slice(0, 3).map(esc).join('、')}</div>`);
+  if (stats.shadowedByDefault) notes.push('<div class="sub-note mid">自定义规则里有 rule default，它会先匹配所有流量，订阅规则不会生效</div>');
+  if (stats.remapped) notes.push(`<div class="sub-note mid">${stats.remapped} 条规则指向本机不存在的策略组，已改走默认代理</div>`);
+  const cardTitle = (z && z.collectionName) ? esc(z.collectionName) : T.title;
+  const subParts = [esc(st.host || '已接入')];
+  if (z && z.releaseId) subParts.push(`版本 ${esc(String(z.releaseId).slice(0, 8))}`);
+  subParts.push(st.updating ? '正在更新…' : (st.notModified ? `已是最新（304）· ${relTime(st.lastCheckedMs || st.lastOkMs)}` : relTime(st.lastOkMs)));
+  const safeWorkbench = st.workbenchUrl ? safeZhiduOrigin(st.workbenchUrl) : '';
+  const intervalOptions = INTERVALS.some(([h]) => h === st.intervalHours)
+    ? INTERVALS
+    : [...INTERVALS, [st.intervalHours, `每 ${st.intervalHours} 小时`]].sort((a, b) => a[0] - b[0]);
+  el.innerHTML = `<div class="sub-head"><span class="sub-icon">${T.icon}</span>
+      <div class="sub-titles"><div class="sec-title">${cardTitle}${st.isZhidu ? ' <span class="pill proxy">织渡</span>' : ''}${st.format ? ` <span class="pill muted">${esc(st.format)}</span>` : ''}</div>
+        <div class="sec-sub">${subParts.join(' · ')}</div></div>
+      <div class="row">
+        <button class="btn sm${st.updating ? ' busy' : ''}" data-act="update"${st.updating ? ' disabled' : ''}>立即更新</button>
+        ${safeWorkbench ? `<a class="btn sm" href="${esc(safeWorkbench)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">打开织渡 ↗</a>` : ''}
+        <details class="menu"${open ? ' open' : ''}><summary class="btn sm" aria-label="订阅选项">⋯</summary><div class="menu-pop">
+          <button type="button" data-act="force-update">强制全量刷新（忽略 304）</button>
+          <button type="button" data-act="edit">更换订阅地址…</button>
+          <button type="button" class="danger" data-act="unlink">断开订阅</button>
+        </div></details>
+      </div></div>
+    ${st.updating ? '<div class="sub-progress"><i></i></div>' : ''}
+    ${firstLoad ? '<div class="sub-note">正在读取订阅，第一次可能需要十几秒…</div>' : `<div class="sub-stats">${T.stats(stats).map(([k, v]) => `<div class="sub-stat"><b>${v == null ? '—' : Number(v).toLocaleString()}</b><span>${k}</span></div>`).join('')}</div>`}
+    ${kind === 'nodes' ? usageHtml(st.usage) : ''}
+    ${notes.join('')}
+    ${kind === 'rules' ? pasteHtml(kind) : ''}
+    <div class="sub-auto">
+      <label class="switch"><input type="checkbox" data-act="auto"${st.autoUpdate ? ' checked' : ''}> 自动更新</label>
+      <select class="inp" data-act="interval" aria-label="更新频率"${st.autoUpdate ? '' : ' disabled'}>${intervalOptions.map(([h, l]) => `<option value="${h}"${h === st.intervalHours ? ' selected' : ''}>${l}${st.suggestedIntervalHours === h ? '（织渡建议）' : ''}</option>`).join('')}</select>
+      <span class="sec-sub" style="margin:0">${st.autoUpdate && st.nextUpdateMs ? '下次 ' + clockText(st.nextUpdateMs) : '仅手动更新'}</span>
+    </div>`;
+}
+async function loadSubs() {
+  const res = await api('/api/v1/subscriptions');
+  for (const kind of ['rules', 'nodes']) {
+    const prev = subs[kind].st;
+    subs[kind].st = res[kind];
+    if (prev?.updating && !res[kind].updating) {
+      if (res[kind].lastError) toast(`${SUB_TEXT[kind].title}更新失败：${res[kind].lastError}`, true);
+      else if (res[kind].notModified) toast(`${SUB_TEXT[kind].title}已是最新（304）`);
+      else toast(`${SUB_TEXT[kind].title}已更新`);
+      if (kind === 'nodes') state.sigExits = state.sigGroups = '';
+      pollTelemetry();
+    }
+    if (!subs[kind].editing && !subs[kind].paste) renderSub(kind);
+  }
+  clearTimeout(loadSubs.timer);
+  if (subs.rules.st?.updating || subs.nodes.st?.updating) loadSubs.timer = setTimeout(() => loadSubs().catch(() => {}), 1200);
+}
+async function saveSub(kind, body) {
+  const res = await put('/api/v1/subscriptions/' + kind, body);
+  subs[kind].st = res.status;
+  renderSub(kind);
+  if (res.status.updating) loadSubs().catch(() => {});
+  return res;
+}
+for (const kind of ['rules', 'nodes']) {
+  const el = $('sub-' + kind);
+  el.addEventListener('submit', e => {
+    e.preventDefault();
+    const url = new FormData(e.target).get('url').trim();
+    const btn = e.target.querySelector('[type=submit]');
+    run(btn, async () => {
+      const isZhiduLink = /\/s\/[^/\s]+\/(lave\.json|mihomo\.yaml|shadowrocket\.yaml)(\?|$)/i.test(url);
+      const res = await saveSub(kind, {
+        url,
+        applyNow: true,
+        clearRulesSub: kind === 'nodes' && isZhiduLink,
+      });
+      subs[kind].editing = false;
+      renderSub(kind);
+      toast(res.clearedRulesSub ? '已接入织渡并自动停用旧版规则订阅，正在同步…' : '已接入，正在读取订阅…');
+    });
+  });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.tagName === 'FORM' || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
+    const act = b.dataset.act;
+    if (act === 'update' || act === 'force-update') {
+      el.querySelector('details.menu')?.removeAttribute('open');
+      run(b, async () => { const r = await api(`/api/v1/subscriptions/${kind}/update`, {force: act === 'force-update'}); subs[kind].st = r.status; renderSub(kind); loadSubs().catch(() => {}); });
+    }
+    else if (act === 'edit') { subs[kind].editing = true; renderSub(kind); el.querySelector('input[name=url]')?.focus(); }
+    else if (act === 'cancel') { subs[kind].editing = false; renderSub(kind); }
+    else if (act === 'paste') { subs[kind].paste = !subs[kind].paste; renderSub(kind); el.querySelector('textarea')?.focus(); }
+    else if (act === 'unlink') {
+      el.querySelector('details.menu')?.removeAttribute('open');
+      const msg = kind === 'rules' ? '断开规则订阅？订阅生成的规则会被移除，你的自定义规则保留。' : '断开节点订阅？当前节点会保留，但不再自动更新。';
+      if (confirm(msg)) run(null, async () => { await saveSub(kind, {url: ''}); toast('已断开订阅'); pollTelemetry(); });
+    } else if (act === 'convert') {
+      const content = el.querySelector('textarea[data-k=paste]').value;
+      if (!content.trim()) return;
+      run(b, async () => {
+        if (kind === 'rules') {
+          const r = (await api('/api/v1/wrl/import', {content, defaultAction: 'Proxy'})).result;
+          // Drop `version` and the importer's catch-all `rule default`: in the custom rules it
+          // would match everything and the subscription rules behind it could never apply.
+          const body = String(r.wrl || '').split('\n').filter(l => !/^\s*(version\b|rule default\b)/.test(l)).join('\n').trim();
+          const cur = editor.value.trim();
+          editor.value = cur ? `${cur}\n\n# 导入自 ${r.detectedFormat}\n${body}\n` : `version 1\n${body}\n`;
+          syncGutter();
+          toast(`已识别 ${r.detectedFormat}，追加 ${r.importedRules} 条到自定义规则；验错后点「热应用」生效`);
+        } else {
+          const res = await api('/api/v1/subscription/convert', {content, applyLive: true});
+          toast(res.restarting ? 'TUN 模式：已保存，服务正在重启以载入新节点…' : `已切换：${res.summary.nodeCount} 个节点`);
+          state.sigExits = state.sigGroups = '';
+          pollTelemetry();
+        }
+        subs[kind].paste = false; renderSub(kind);
+      });
+    }
+  });
+  el.addEventListener('change', e => {
+    const act = e.target.dataset.act;
+    if (act === 'auto') run(null, () => saveSub(kind, {autoUpdate: e.target.checked}));
+    else if (act === 'interval') run(null, () => saveSub(kind, {intervalHours: Number(e.target.value)}));
+  });
+}
+document.addEventListener('click', e => {
+  document.querySelectorAll('details.menu[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pollTelemetry();
+});
+
+switchTab(location.hash.slice(1) || 'overview');
+requestAnimationFrame(() => moveTabThumb(true));
+loadInitialConfig().catch(() => {});
+// Overview polls every second, other tabs every 4s; nothing is fetched while the page is hidden.
+(function loop() { pollTelemetry().finally(() => setTimeout(loop, state.tab === 'overview' ? 1000 : 4000)); })();
+</script>
+</body>
+</html>

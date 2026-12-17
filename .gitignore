@@ -1,0 +1,49 @@
+# macOS / Finder
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode / SwiftPM
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+DerivedData/
+.build/
+.swiftpm/
+*.moved-aside
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcarchive
+*.xcresult
+
+# Signing & Secrets
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.key
+.env
+.env.*
+Config/Signing.local.xcconfig
+
+# Ephemeral workspace
+work/
+
+# Rust / Cargo
+Rust/target/
+*.xcframework/
+
+# Python bytecode
+__pycache__/
+*.pyc

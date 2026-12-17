@@ -1,0 +1,15 @@
+version 1
+set media = [ +.media.example ]
+
+rule domain(first.media.example) -> direct @wan(primary)
+rule set(media) && tcp:443/8000-8002 -> reject
+rule ip(192.0.2.0/24) @no-resolve -> reject
+rule default -> direct
+
+expect first.media.example:443/tcp -> direct @wan(primary)
+expect video.media.example:443/tcp -> reject
+expect media.example:8002/tcp -> reject
+expect media.example:8003/tcp -> direct
+expect video.media.example:443/udp -> direct
+expect notmedia.example:443/tcp -> direct
+expect 192.0.2.22:443/tcp -> reject

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Lave first-install defaults. Run once by the package postinst, on the first boot of an image
+# that ships Lave, or by install-to-router.sh; deleted after it succeeds.
+#
+# A fresh /etc/config/lave has no `api_secret` option, so the control API gets a random
+# 64-hex secret from the OS CSPRNG (`laved gen-secret`). Upgrades are left alone: opkg/apk and
+# install-to-router.sh set PKG_UPGRADE=1, and every earlier release shipped
+# `option api_secret ''`, so an existing secret (empty or not) is never replaced.
+
+[ "${PKG_UPGRADE:-0}" = 1 ] && exit 0
+
+uci_lave() {
+	uci ${UCI_CONFIG_DIR:+-c "$UCI_CONFIG_DIR"} "$@"
+}
+
+uci_lave -q get lave.main >/dev/null 2>&1 || exit 0
+uci_lave -q get lave.main.api_secret >/dev/null 2>&1 && exit 0
+
+secret="$(laved gen-secret 2>/dev/null)"
+case "$secret" in
+	''|*[!0-9a-f]*) exit 1 ;;
+esac
+[ "${#secret}" -eq 64 ] || exit 1
+
+# printf is a shell builtin: the secret travels over stdin, never through argv or the log.
+umask 077
+printf "set lave.main.api_secret='%s'\ncommit lave\n" "$secret" | uci_lave batch >/dev/null 2>&1
+[ "$(uci_lave -q get lave.main.api_secret 2>/dev/null)" = "$secret" ] || exit 1
+chmod 0600 "${UCI_CONFIG_DIR:-/etc/config}/lave"
+exit 0

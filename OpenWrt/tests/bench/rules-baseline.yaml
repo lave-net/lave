@@ -1,0 +1,20 @@
+# Lave Tide baseline Clash/Mihomo rule subscription for PVE benchmarks
+# `__HTTP_BASE__` is substituted by pve-testbed.sh with http://<host-ip>:<port>
+rule-providers:
+  ads:
+    type: http
+    behavior: domain
+    url: "__HTTP_BASE__/ads.yaml"
+    path: ./ruleset/ads.yaml
+    interval: 86400
+rules:
+  - RULE-SET,ads,REJECT
+  - DOMAIN-SUFFIX,cn,DIRECT
+  - DOMAIN-SUFFIX,baidu.com,DIRECT
+  - DOMAIN-SUFFIX,bilibili.com,DIRECT
+  - DOMAIN-KEYWORD,google,Proxy
+  - DOMAIN-SUFFIX,github.com,Proxy
+  - DOMAIN-SUFFIX,youtube.com,Proxy
+  - IP-CIDR,1.1.1.1/32,Proxy,no-resolve
+  - GEOIP,CN,DIRECT
+  - MATCH,Proxy

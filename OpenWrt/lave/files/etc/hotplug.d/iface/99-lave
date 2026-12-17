@@ -1,0 +1,32 @@
+#!/bin/sh
+# OpenWrt iface hotplug: notify `laved` via SIGUSR1 on WAN/PPPoE reconnect
+# so warm AnyTLS pools, DoH sockets, and stale DNS caches flush in <1ms (zero post-dial blackout!).
+
+# `ifupdate` fires on every RA / lease refresh (wan6 especially): only an address change
+# invalidates pooled sessions, and bursts are debounced to one reset per 10 s.
+case "$ACTION" in
+	ifup) ;;
+	ifupdate) [ "${IFUPDATE_ADDRESSES:-0}" = "1" ] || exit 0 ;;
+	*) exit 0 ;;
+esac
+case "$INTERFACE" in
+	wan*|wwan*|pppoe*)
+		stamp=/var/run/lave/hotplug.stamp
+		# Use monotonic uptime seconds instead of wall-clock `date +%s` so NTP boot jumps
+		# never suppress WAN reconnect resets.
+		now="$(cut -d. -f1 /proc/uptime 2>/dev/null || date +%s)"
+		last="$(cat "$stamp" 2>/dev/null || echo 0)"
+		case "$last" in ''|*[!0-9]*) last=0 ;; esac
+		case "$now" in ''|*[!0-9]*) now=0 ;; esac
+		if [ "$now" -ge "$last" ] && [ $((now - last)) -lt 10 ]; then
+			exit 0
+		fi
+		mkdir -p /var/run/lave && echo "$now" > "$stamp"
+		# Signal the procd instance only (never a short-lived `laved render-nft`).
+		if /etc/init.d/lave running >/dev/null 2>&1; then
+			. /lib/functions/procd.sh
+			procd_send_signal lave laved USR1
+			logger -t lave-hotplug "Notified laved of $INTERFACE $ACTION (SIGUSR1)"
+		fi
+		;;
+esac

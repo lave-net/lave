@@ -1,0 +1,337 @@
+#!/bin/sh
+# OpenWrt rpcd ubus backend for `luci-app-lave`
+# Proxies daemon REST calls over loopback so LuCI works seamlessly behind HTTPS
+# without mixed-content errors or exposing control ports externally.
+
+. /usr/share/libubox/jshn.sh
+
+api_port() {
+	local listen port
+	listen="$(uci -q get lave.main.api_listen || echo '127.0.0.1:9090')"
+	port="${listen##*:}"
+	printf '%s' "${port:-9090}"
+}
+
+api_secret() {
+	uci -q get lave.main.api_secret || true
+}
+
+# rpcd relays our stdout as a single ubus message, and ubus caps a message at 1 MiB. A
+# response near that size has taken rpcd down entirely (LuCI sign-in then fails with "Object
+# not found" until rpcd is restarted), so list endpoints take a bounded `limit` and every
+# relayed response stays well below the cap.
+MAX_LIST_LIMIT=200
+MAX_RESP_BYTES=524288
+
+# Accepts a decimal `limit` from 1 to MAX_LIST_LIMIT (length-checked first so ash never
+# evaluates an oversized integer).
+valid_limit() {
+	case "$1" in
+		''|*[!0-9]*) return 1 ;;
+	esac
+	[ "${#1}" -le 3 ] || return 1
+	[ "$1" -ge 1 ] && [ "$1" -le "$MAX_LIST_LIMIT" ]
+}
+
+valid_api_path() {
+	case "$1" in
+		*..*|*' '*|*'#'*|*'\\'*)
+			return 1
+			;;
+		/api/v1/health|\
+		/api/v1/telemetry|\
+		/api/v1/waterfall|\
+		/api/v1/waterfall/summary|\
+		/api/v1/config|\
+		/api/v1/router-config|\
+		/api/v1/probe/start|\
+		/api/v1/wrl/check|\
+		/api/v1/wrl/import|\
+		/api/v1/trace|\
+		/api/v1/subscription/convert|\
+		/api/v1/resources/inspect|\
+		/api/v1/network/reset|\
+		/api/v1/nftables/preview|\
+		/api/v1/doctor|\
+		/api/v1/switch|\
+		/api/v1/subscriptions|\
+		/api/v1/subscriptions/nodes|\
+		/api/v1/subscriptions/rules|\
+		/api/v1/subscriptions/nodes/update|\
+		/api/v1/subscriptions/rules/update|\
+		/api/v1/smart-route/heatmap|\
+		/api/v1/smart-route/mode|\
+		/api/v1/zhidu/account|\
+		/api/v1/plugins|\
+		/api/v1/plugins/sync|\
+		/api/v1/plugins/ca|\
+		/api/v1/plugins/logs|\
+		/.well-known/agent.json|\
+		/ai/v1/manifest|\
+		/ai/v1/openapi.json|\
+		/ai/v1/context|\
+		/ai/v1/tools|\
+		/ai/v1/snapshots|\
+		/ai/v1/audit)
+			return 0
+			;;
+		/ai/v1/audit\?limit=*)
+			valid_limit "${1#/ai/v1/audit?limit=}"
+			;;
+		/ai/v1/mcp|\
+		/ai/v1/invoke|\
+		/ai/v1/batch|\
+		/ai/v1/rollback|\
+		/ai/v1/confirm)
+			[ "${2:-GET}" != "GET" ] && return 0 || return 1
+			;;
+		/ai/v1/tools/*)
+			local tname="${1#/ai/v1/tools/}"
+			case "$tname" in
+				''|*/*|*[!A-Za-z0-9_-]*) return 1 ;;
+				*) [ "${2:-GET}" != "GET" ] && return 0 || return 1 ;;
+			esac
+			;;
+		/api/v1/zhidu/account/connect|\
+		/api/v1/zhidu/account/refresh|\
+		/api/v1/zhidu/account/select|\
+		/api/v1/zhidu/account/overlay|\
+		/api/v1/zhidu/account/disconnect|\
+		/api/v1/plugins/import|\
+		/api/v1/plugins/toggle|\
+		/api/v1/plugins/config|\
+		/api/v1/plugins/delete|\
+		/api/v1/plugins/test|\
+		/api/v1/plugins/ca/generate|\
+		/api/v1/plugins/mitm)
+			# Account and plugin mutations only via write-privileged `api_post`.
+			[ "${2:-GET}" = "POST" ] && return 0 || return 1
+			;;
+		/api/v1/pair/enable-lan)
+			# Pairing mutation is strictly limited to write-privileged `api_post` (never `api_get`).
+			[ "${2:-GET}" != "GET" ] && return 0 || return 1
+			;;
+		/api/v1/waterfall\?limit=*)
+			valid_limit "${1#/api/v1/waterfall?limit=}"
+			;;
+		/api/v1/probe/*)
+			local id="${1#/api/v1/probe/}"
+			case "$id" in
+				''|*[!0-9]*) return 1 ;;
+				*) return 0 ;;
+			esac
+			;;
+		*)
+			return 1
+			;;
+	esac
+}
+
+# Forwards one request to the local daemon via our self-developed `laved ctl` loopback client
+# (zero `curl` dependency, < 1 ms startup, secret passed via env rather than argv).
+# The body travels through stdin (`printf` is a builtin), so large WRL rule sets or
+# subscription payloads never hit the argv size limit.
+api_call() {
+	local method="$1" path="$2" body="$3" sec port resp
+	if ! valid_api_path "$path" "$method"; then
+		printf '{"ok":false,"error":"disallowed api path"}\n'
+		return 0
+	fi
+	sec="$(api_secret)"
+	port="$(api_port)"
+	if [ "$method" = "GET" ]; then
+		resp="$(LAVE_API_TOKEN="$sec" /usr/bin/laved ctl GET "$path" --port "$port" --timeout 6 2>/dev/null)"
+	else
+		[ -n "$body" ] || body='{}'
+		# 织渡 sign-in and catalog sync go over the internet (via the proxy when needed).
+		local tmo=15
+		case "$path" in /api/v1/zhidu/*) tmo=40 ;; esac
+		resp="$(printf '%s' "$body" | LAVE_API_TOKEN="$sec" /usr/bin/laved ctl "$method" "$path" --port "$port" --timeout "$tmo" 2>/dev/null)"
+	fi
+	[ -n "$resp" ] || resp='{"ok":false,"error":"daemon unreachable"}'
+	if [ "${#resp}" -gt "$MAX_RESP_BYTES" ]; then
+		printf '{"ok":false,"error":"response too large for LuCI (%s bytes); request fewer records"}\n' "${#resp}"
+		return 0
+	fi
+	printf '%s\n' "$resp"
+}
+
+pair_info_call() {
+	local sec port resp
+	sec="$(api_secret)"
+	port="$(api_port)"
+	resp="$(LAVE_API_TOKEN="$sec" /usr/bin/laved ctl GET /api/v1/pair-info --port "$port" --timeout 6 2>/dev/null)"
+	[ -n "$resp" ] || resp='{"ok":false,"error":"daemon unreachable"}'
+	printf '%s\n' "$resp"
+}
+
+case "$1" in
+	list)
+		cat <<'EOF'
+{
+	"status": {},
+	"service_ctl": { "action": "string" },
+	"api_get": { "path": "string" },
+	"api_post": { "path": "string", "method": "string", "body": "string" },
+	"pair_info": {},
+	"update_sub": { "kind": "string" },
+	"logs": { "lines": 100 },
+	"nft_live": {},
+	"tune_check": {},
+	"tune_status": {},
+	"tune_apply": { "ids": "string" },
+	"tune_undo": {}
+}
+EOF
+		;;
+	call)
+		case "$2" in
+			status)
+				running=0
+				pid=""
+				if pid="$(pidof laved 2>/dev/null)" && [ -n "$pid" ]; then
+					running=1
+				fi
+				enabled="$(uci -q get lave.main.enabled || echo 0)"
+				proxy_mode="$(uci -q get lave.main.proxy_mode || echo tproxy)"
+				topology="$(uci -q get lave.main.topology || echo main_router)"
+				api_listen="$(uci -q get lave.main.api_listen || echo '127.0.0.1:9090')"
+				api_port="${api_listen##*:}"
+				api_loopback=0
+				case "$api_listen" in
+					127.*|"[::1]:"*|localhost:*) api_loopback=1 ;;
+				esac
+				ver="$(/usr/bin/laved version 2>/dev/null || echo 'laved not installed')"
+				nft_active=0
+				nft -t list table inet lave >/dev/null 2>&1 && nft_active=1
+				has_nft=0
+				command -v nft >/dev/null 2>&1 && has_nft=1
+
+				json_init
+				json_add_boolean "running" "$running"
+				json_add_boolean "enabled" "$enabled"
+				json_add_string "pid" "$pid"
+				json_add_string "version" "$ver"
+				json_add_string "proxyMode" "$proxy_mode"
+				json_add_string "topology" "$topology"
+				json_add_int "apiPort" "${api_port:-9090}"
+				json_add_boolean "apiLoopback" "$api_loopback"
+				json_add_boolean "nftActive" "$nft_active"
+				json_add_boolean "hasNft" "$has_nft"
+				json_dump
+				;;
+			service_ctl)
+				read -r input
+				json_load "$input"
+				json_get_var action action
+				case "$action" in
+					start|stop|restart|reload)
+						if [ "$action" = "start" ]; then
+							uci set lave.main.enabled='1'
+							uci set lave.main.intercept='1'
+							uci commit lave
+						elif [ "$action" = "stop" ]; then
+							uci set lave.main.enabled='0'
+							uci commit lave
+						fi
+						/etc/init.d/lave "$action" >/dev/null 2>&1
+						rc=$?
+						json_init
+						json_add_boolean "ok" "$([ "$rc" -eq 0 ] && echo 1 || echo 0)"
+						json_add_string "action" "$action"
+						json_dump
+						;;
+					*)
+						json_init
+						json_add_boolean "ok" 0
+						json_add_string "error" "unsupported action"
+						json_dump
+						;;
+				esac
+				;;
+			api_get)
+				read -r input
+				json_load "$input"
+				json_get_var path path
+				api_call GET "$path"
+				;;
+			api_post)
+				read -r input
+				json_load "$input"
+				json_get_var path path
+				json_get_var method method
+				json_get_var body body
+				case "$method" in
+					PUT) ;;
+					*) method="POST" ;;
+				esac
+				api_call "$method" "$path" "$body"
+				;;
+			pair_info)
+				pair_info_call
+				;;
+			update_sub)
+				read -r input
+				json_load "$input"
+				json_get_var kind kind
+				case "$kind" in
+					sub) cmd="update-sub" ;;
+					geo) cmd="update-geo" ;;
+					*) cmd="update-all" ;;
+				esac
+				out="$(/usr/share/lave/lave-subscribe.sh "$cmd" 2>&1)"
+				rc=$?
+				json_init
+				json_add_boolean "ok" "$([ "$rc" -eq 0 ] && echo 1 || echo 0)"
+				json_add_string "output" "$out"
+				json_dump
+				;;
+			logs)
+				read -r input
+				json_load "$input"
+				json_get_var lines lines
+				case "$lines" in
+					''|*[!0-9]*) lines=120 ;;
+				esac
+				[ "$lines" -gt 1000 ] && lines=1000
+				text="$(logread -e 'lave' 2>/dev/null | tail -n "$lines" || true)"
+				json_init
+				json_add_boolean "ok" 1
+				json_add_string "logs" "$text"
+				json_dump
+				;;
+			nft_live)
+				text="$(nft list table inet lave 2>&1 || echo '# table inet lave is not loaded')"
+				json_init
+				json_add_boolean "ok" 1
+				json_add_string "ruleset" "$text"
+				json_dump
+				;;
+			tune_check|tune_status)
+				# System check / one-click tuning runs without the daemon, so it also works on a
+				# fresh install where laved cannot start yet (missing kernel modules).
+				out="$(/usr/bin/laved tune "${2#tune_}" 2>/dev/null)"
+				[ -n "$out" ] || out='{"ok":false,"error":"laved tune unavailable"}'
+				printf '%s\n' "$out"
+				;;
+			tune_apply|tune_undo)
+				ids=""
+				if [ "$2" = "tune_apply" ]; then
+					read -r input
+					json_load "$input"
+					json_get_var ids ids
+					case "$ids" in
+						*[!a-z_,]*)
+							printf '{"ok":false,"error":"invalid ids"}\n'
+							exit 0
+							;;
+					esac
+				fi
+				# Detached worker: returns at once; progress is read back with tune_status.
+				out="$(/usr/bin/laved tune "${2#tune_}" --detach "$ids" 2>/dev/null)"
+				[ -n "$out" ] || out='{"ok":false,"error":"laved tune unavailable"}'
+				printf '%s\n' "$out"
+				;;
+		esac
+		;;
+esac

@@ -1,0 +1,19 @@
+[package]
+name = "lave-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lave-proxy"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "signal"] }
+lave-core = { path = "../lave-core" }
+lave-runtime = { path = "../lave-runtime" }
+
+[lints]
+workspace = true

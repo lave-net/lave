@@ -1,0 +1,40 @@
+{
+	"luci-app-lave": {
+		"description": "Grant LuCI access to Lave soft-router daemon, UCI config, and diagnostics",
+		"read": {
+			"ubus": {
+				"luci.lave": [
+					"status",
+					"api_get",
+					"logs",
+					"nft_live",
+					"tune_check",
+					"tune_status"
+				],
+				"service": [ "list" ]
+			}
+		},
+		"write": {
+			"uci": [ "lave" ],
+			"ubus": {
+				"luci.lave": [
+					"service_ctl",
+					"api_post",
+					"pair_info",
+					"update_sub",
+					"tune_apply",
+					"tune_undo"
+				]
+			}
+		}
+	},
+	"luci-app-lave-config": {
+		"description": "Read and edit the Lave UCI config (includes api_secret); needed by the Settings page",
+		"read": {
+			"uci": [ "lave" ]
+		},
+		"write": {
+			"uci": [ "lave" ]
+		}
+	}
+}

@@ -1,0 +1,56 @@
+{
+	"admin/services/lave": {
+		"title": "Lave 道岔",
+		"order": 35,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-lave" ],
+			"uci": { "lave": true }
+		}
+	},
+	"admin/services/lave/overview": {
+		"title": "总览",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "lave/overview"
+		}
+	},
+	"admin/services/lave/exits": {
+		"title": "出口",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "lave/exits"
+		}
+	},
+	"admin/services/lave/rules": {
+		"title": "规则",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "lave/rules"
+		}
+	},
+	"admin/services/lave/plugins": {
+		"title": "插件",
+		"order": 35,
+		"action": {
+			"type": "view",
+			"path": "lave/plugins"
+		}
+	},
+	"admin/services/lave/settings": {
+		"title": "设置",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "lave/settings"
+		},
+		"depends": {
+			"acl": [ "luci-app-lave-config" ]
+		}
+	}
+}

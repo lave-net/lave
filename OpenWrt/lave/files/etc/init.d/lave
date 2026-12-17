@@ -1,0 +1,428 @@
+#!/bin/sh /etc/rc.common
+# Lave OpenWrt procd service script
+# Fail-safe design: always tears down isolated `table inet lave`, policy routes,
+# and dnsmasq overrides cleanly on stop/failure so router internet can NEVER be bricked.
+
+START=99
+STOP=10
+USE_PROCD=1
+EXTRA_COMMANDS="intercept seamless_restart"
+EXTRA_HELP="	intercept on|off	Master switch: take over / release LAN traffic (firewall + DNS) while laved keeps running
+	seamless_restart	Restart laved in place while preserving active nftables/routes/DNS (zero fail-closed drop)"
+
+PROG="/usr/bin/laved"
+RUN_DIR="/var/run/lave"
+CONF_DIR="/etc/lave"
+RUNTIME_JSON="$RUN_DIR/runtime.json"
+BOOT_SIG="$RUN_DIR/boot.sig"
+KEEP_DATAPLANE="$RUN_DIR/.keep-dataplane"
+NFT_FILE="$RUN_DIR/lave.nft"
+FW_HELPER="/usr/share/lave/lave-firewall.sh"
+DNS_HELPER="/usr/share/lave/lave-dns.sh"
+SUB_HELPER="/usr/share/lave/lave-subscribe.sh"
+WATCHDOG="/usr/share/lave/lave-watchdog.sh"
+
+json_escape() {
+	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+json_array_from_uci_list() {
+	local cfg="$1" opt="$2"
+	local first=1
+	printf '['
+	_emit_item() {
+		[ "$first" -eq 1 ] && first=0 || printf ','
+		printf '"%s"' "$(json_escape "$1")"
+	}
+	config_list_foreach "$cfg" "$opt" _emit_item
+	printf ']'
+}
+
+bool_json() {
+	[ "$1" = "1" ] && printf 'true' || printf 'false'
+}
+
+# Numeric UCI fields are spliced into JSON unquoted: a typo must never produce invalid JSON
+# (which would put laved into a respawn loop). Accepts decimal or 0x-hex, else the default.
+num_json() {
+	case "$1" in
+		0x*|0X*) printf '%d' "$1" 2>/dev/null || printf '%s' "$2" ;;
+		''|*[!0-9]*) printf '%s' "$2" ;;
+		*) printf '%s' "$1" ;;
+	esac
+}
+
+# Optional positive float/decimal UCI field -> JSON number or `null`.
+opt_float_json() {
+	case "$1" in
+		'') printf 'null' ;;
+		*[!0-9.]*|*.*.*|.|0|0.0|0.00) printf 'null' ;;
+		*) printf '%s' "$1" ;;
+	esac
+}
+
+generate_runtime_json() {
+	mkdir -p "$RUN_DIR" "$CONF_DIR"
+	[ -f "$CONF_DIR/rules.wrl" ] || cp /usr/share/lave/default-rules.wrl "$CONF_DIR/rules.wrl" 2>/dev/null || true
+
+	local proxy_mode topology routing_mode forced_node mixed_listen tproxy_port redir_port
+	local dns_listen api_listen api_secret lan_only_ports tun_name tun_mtu tun_ipv4 tun_ipv6
+	local routing_mark tproxy_mark route_table outbound_interface proxy_router_self
+	local ipv6_mode dns_mode block_dot_853 block_quic_udp_443 tide_quic_reject tide_zero_alloc tide_bbr tide_warm_pool tide_tfo tide_geoip_accel tide_cn_real_ip tide_cake tide_cake_ingress tide_cake_up_mbps tide_cake_down_mbps tide_smart_route fake_ip_cidr
+	local bypass_private_lan bypass_docker_tailscale bypass_cn_ip common_ports_only
+	local acl_mode low_memory max_connections max_udp_sessions
+
+	config_get proxy_mode main proxy_mode "tproxy"
+	config_get topology main topology "main_router"
+	config_get routing_mode main routing_mode "rules"
+	config_get forced_node main forced_node ""
+	config_get mixed_listen main mixed_listen "0.0.0.0:7890"
+	config_get tproxy_port main tproxy_port "7895"
+	config_get redir_port main redir_port "7896"
+	config_get dns_listen main dns_listen "0.0.0.0:7853"
+	config_get api_listen main api_listen "127.0.0.1:9090"
+	config_get api_secret main api_secret ""
+	# Absent in configs from earlier releases: keep their behaviour (new installs ship '1').
+	config_get lan_only_ports main lan_only_ports "0"
+	config_get tun_name main tun_name "lave0"
+	config_get tun_mtu main tun_mtu "1400"
+	config_get tun_ipv4 main tun_ipv4 "198.18.0.1/16"
+	config_get tun_ipv6 main tun_ipv6 "fd77:776c::1/64"
+	config_get routing_mark main routing_mark "354"
+	config_get tproxy_mark main tproxy_mark "353"
+	config_get route_table main route_table "161"
+	config_get outbound_interface main outbound_interface ""
+	config_get proxy_router_self main proxy_router_self "1"
+	config_get ipv6_mode main ipv6_mode "filter_aaaa"
+	config_get dns_mode main dns_mode "dnsmasq"
+	config_get block_dot_853 main block_dot_853 "1"
+	config_get block_quic_udp_443 main block_quic_udp_443 "1"
+	config_get tide_quic_reject main tide_quic_reject "1"
+	config_get tide_zero_alloc main tide_zero_alloc "1"
+	config_get tide_bbr main tide_bbr "0"
+	config_get tide_warm_pool main tide_warm_pool "1"
+	config_get tide_tfo main tide_tfo "0"
+	config_get tide_geoip_accel main tide_geoip_accel "1"
+	config_get tide_cn_real_ip main tide_cn_real_ip "1"
+	config_get tide_cake main tide_cake "0"
+	config_get tide_cake_ingress main tide_cake_ingress "0"
+	config_get tide_cake_up_mbps main tide_cake_up_mbps ""
+	config_get tide_cake_down_mbps main tide_cake_down_mbps ""
+	config_get tide_smart_route main tide_smart_route "0"
+	config_get wanfuse_dscp_bridge main wanfuse_dscp_bridge "0"
+	local home_gate_enabled home_gate_listen home_gate_cert_path home_gate_key_path
+	local home_gate_password home_gate_password_file home_gate_allow_all_targets home_gate_allow_udp
+	config_get home_gate_enabled main home_gate_enabled "0"
+	config_get home_gate_listen main home_gate_listen "0.0.0.0:18443"
+	config_get home_gate_cert_path main home_gate_cert_path ""
+	config_get home_gate_key_path main home_gate_key_path ""
+	config_get home_gate_password main home_gate_password ""
+	config_get home_gate_password_file main home_gate_password_file ""
+	config_get home_gate_allow_all_targets main home_gate_allow_all_targets "0"
+	config_get home_gate_allow_udp main home_gate_allow_udp "1"
+	config_get fake_ip_cidr main fake_ip_cidr "198.19.0.0/16"
+	config_get bypass_private_lan main bypass_private_lan "1"
+	config_get bypass_docker_tailscale main bypass_docker_tailscale "1"
+	config_get bypass_cn_ip main bypass_cn_ip "1"
+	config_get common_ports_only main common_ports_only "0"
+	config_get acl_mode main acl_mode "all"
+	config_get low_memory main low_memory "0"
+	config_get max_connections main max_connections "2048"
+	config_get max_udp_sessions main max_udp_sessions "1024"
+	local intercept subscription_url subscription_ua auto_update update_interval_hours
+	local rules_url rules_auto_update rules_update_interval_hours
+	config_get intercept main intercept "1"
+	config_get subscription_url main subscription_url ""
+	config_get subscription_ua main subscription_ua "Lave/0.1 (OpenWrt; mihomo)"
+	config_get auto_update main auto_update "1"
+	config_get update_interval_hours main update_interval_hours "24"
+	config_get rules_url main rules_url ""
+	config_get rules_auto_update main rules_auto_update "1"
+	config_get rules_update_interval_hours main rules_update_interval_hours "24"
+
+	local lan_arr acl_ip_arr acl_mac_arr hg_cidr_arr
+	lan_arr="$(json_array_from_uci_list main lan_interface)"
+	[ "$lan_arr" = "[]" ] && lan_arr='["br-lan"]'
+	acl_ip_arr="$(json_array_from_uci_list main acl_ip)"
+	acl_mac_arr="$(json_array_from_uci_list main acl_mac)"
+	hg_cidr_arr="$(json_array_from_uci_list main home_gate_allowed_cidr)"
+	[ "$hg_cidr_arr" = "[]" ] && hg_cidr_arr='["10.0.0.0/24"]'
+
+	local forced_json="null"
+	[ -n "$forced_node" ] && forced_json="\"$(json_escape "$forced_node")\""
+	local out_if_json="null"
+	[ -n "$outbound_interface" ] && out_if_json="\"$(json_escape "$outbound_interface")\""
+	local hg_cert_json="null"
+	[ -n "$home_gate_cert_path" ] && hg_cert_json="\"$(json_escape "$home_gate_cert_path")\""
+	local hg_key_json="null"
+	[ -n "$home_gate_key_path" ] && hg_key_json="\"$(json_escape "$home_gate_key_path")\""
+	local hg_pw_file_json="null"
+	[ -n "$home_gate_password_file" ] && hg_pw_file_json="\"$(json_escape "$home_gate_password_file")\""
+
+	local tmp_json="$RUNTIME_JSON.$$.tmp"
+	(
+		umask 077
+		cat > "$tmp_json" <<EOF
+{
+  "proxyMode": "$(json_escape "$proxy_mode")",
+  "topology": "$(json_escape "$topology")",
+  "routingMode": "$(json_escape "$routing_mode")",
+  "forcedNode": $forced_json,
+  "mixedListen": "$(json_escape "$mixed_listen")",
+  "tproxyPort": $(num_json "$tproxy_port" 7895),
+  "redirPort": $(num_json "$redir_port" 7896),
+  "dnsListen": "$(json_escape "$dns_listen")",
+  "apiListen": "$(json_escape "$api_listen")",
+  "apiSecret": "$(json_escape "$api_secret")",
+  "lanOnlyPorts": $(bool_json "$lan_only_ports"),
+  "tunName": "$(json_escape "$tun_name")",
+  "tunMtu": $(num_json "$tun_mtu" 1400),
+  "tunIpv4": "$(json_escape "$tun_ipv4")",
+  "tunIpv6": "$(json_escape "$tun_ipv6")",
+  "routingMark": $(num_json "$routing_mark" 354),
+  "tproxyMark": $(num_json "$tproxy_mark" 353),
+  "routeTable": $(num_json "$route_table" 161),
+  "outboundInterface": $out_if_json,
+  "lanInterfaces": $lan_arr,
+  "proxyRouterSelf": $(bool_json "$proxy_router_self"),
+  "ipv6Mode": "$(json_escape "$ipv6_mode")",
+  "dnsMode": "$(json_escape "$dns_mode")",
+  "blockDot853": $(bool_json "$block_dot_853"),
+  "blockQuicUdp443": $(bool_json "$block_quic_udp_443"),
+  "tideQuicReject": $(bool_json "$tide_quic_reject"),
+  "tideZeroAlloc": $(bool_json "$tide_zero_alloc"),
+  "tideBbr": $(bool_json "$tide_bbr"),
+  "tideWarmPool": $(bool_json "$tide_warm_pool"),
+  "tideTfo": $(bool_json "$tide_tfo"),
+  "tideGeoipAccel": $(bool_json "$tide_geoip_accel"),
+  "tideCnRealIp": $(bool_json "$tide_cn_real_ip"),
+  "tideCake": $(bool_json "$tide_cake"),
+  "tideCakeIngress": $(bool_json "$tide_cake_ingress"),
+  "tideCakeUpMbps": $(opt_float_json "$tide_cake_up_mbps"),
+  "tideCakeDownMbps": $(opt_float_json "$tide_cake_down_mbps"),
+  "tideSmartRoute": $(bool_json "$tide_smart_route"),
+  "wanfuseDscpBridge": $(bool_json "$wanfuse_dscp_bridge"),
+  "homeGateEnabled": $(bool_json "$home_gate_enabled"),
+  "homeGateListen": "$(json_escape "$home_gate_listen")",
+  "homeGateCertPath": $hg_cert_json,
+  "homeGateKeyPath": $hg_key_json,
+  "homeGatePassword": "$(json_escape "$home_gate_password")",
+  "homeGatePasswordFile": $hg_pw_file_json,
+  "homeGateAllowedCidrs": $hg_cidr_arr,
+  "homeGateAllowAllTargets": $(bool_json "$home_gate_allow_all_targets"),
+  "homeGateAllowUdp": $(bool_json "$home_gate_allow_udp"),
+  "fakeIpCidr": "$(json_escape "$fake_ip_cidr")",
+  "bypassPrivateLan": $(bool_json "$bypass_private_lan"),
+  "bypassDockerTailscale": $(bool_json "$bypass_docker_tailscale"),
+  "bypassCnIp": $(bool_json "$bypass_cn_ip"),
+  "commonPortsOnly": $(bool_json "$common_ports_only"),
+  "aclMode": "$(json_escape "$acl_mode")",
+  "aclIps": $acl_ip_arr,
+  "aclMacs": $acl_mac_arr,
+  "lowMemory": $(bool_json "$low_memory"),
+  "maxConnections": $(num_json "$max_connections" 2048),
+  "maxUdpSessions": $(num_json "$max_udp_sessions" 1024),
+  "intercept": $(bool_json "$intercept"),
+  "subscriptionUrl": "$(json_escape "$subscription_url")",
+  "subscriptionUa": "$(json_escape "$subscription_ua")",
+  "autoUpdate": $(bool_json "$auto_update"),
+  "updateIntervalHours": $(num_json "$update_interval_hours" 24),
+  "rulesUrl": "$(json_escape "$rules_url")",
+  "rulesAutoUpdate": $(bool_json "$rules_auto_update"),
+  "rulesUpdateIntervalHours": $(num_json "$rules_update_interval_hours" 24),
+  "profilePath": "$CONF_DIR/profile.json",
+  "wrlPath": "$CONF_DIR/rules.wrl",
+  "externalResourcesPath": "$CONF_DIR/geo-index.json",
+  "cnIpv4Path": "$CONF_DIR/cn_ipv4.txt",
+  "cnIpv6Path": "$CONF_DIR/cn_ipv6.txt",
+  "choicesPath": "$CONF_DIR/choices.json"
+}
+EOF
+	)
+	chmod 0600 "$tmp_json"
+	mv "$tmp_json" "$RUNTIME_JSON"
+
+	# Hash all startup-bound fields (independent of JSON key order or live-reloaded fields
+	# like routing_mode / forced_node / subscription URLs) so daily GeoIP `reload` always
+	# sends zero-downtime SIGHUP while toggling any tide_* / listener / ACL flag restarts cleanly.
+	printf '%s\n' \
+		"$proxy_mode|$topology|$mixed_listen|$tproxy_port|$redir_port|$dns_listen" \
+		"$api_listen|$api_secret|$lan_only_ports|$tun_name|$tun_mtu|$tun_ipv4|$tun_ipv6" \
+		"$routing_mark|$tproxy_mark|$route_table|$outbound_interface|$lan_arr" \
+		"$proxy_router_self|$ipv6_mode|$dns_mode|$block_dot_853|$block_quic_udp_443" \
+		"$tide_quic_reject|$tide_zero_alloc|$tide_bbr|$tide_warm_pool|$tide_tfo" \
+		"$tide_geoip_accel|$tide_cn_real_ip|$tide_smart_route" \
+		"$tide_cake|$tide_cake_ingress|$tide_cake_up_mbps|$tide_cake_down_mbps|$wanfuse_dscp_bridge" \
+		"$home_gate_enabled|$home_gate_listen|$home_gate_cert_path|$home_gate_key_path|$home_gate_password|$home_gate_password_file|$hg_cidr_arr|$home_gate_allow_all_targets|$home_gate_allow_udp" \
+		"$fake_ip_cidr|$bypass_private_lan|$bypass_docker_tailscale|$bypass_cn_ip|$common_ports_only" \
+		"$acl_mode|$acl_ip_arr|$acl_mac_arr|$low_memory|$max_connections|$max_udp_sessions|$intercept" \
+		| md5sum | awk '{print $1}' > "$BOOT_SIG.$$.tmp"
+	chmod 0600 "$BOOT_SIG.$$.tmp"
+	mv "$BOOT_SIG.$$.tmp" "$BOOT_SIG"
+}
+
+start_service() {
+	chmod 0600 /etc/config/lave 2>/dev/null || true
+	config_load lave
+	local enabled
+	config_get_bool enabled main enabled 0
+	if [ "$enabled" -ne 1 ]; then
+		"$FW_HELPER" stop 2>/dev/null || true
+		"$DNS_HELPER" restore 2>/dev/null || true
+		return 0
+	fi
+
+	generate_runtime_json
+
+	# Warn (never silently conflict!) if OpenClash / Nikki / HomeProxy / PassWall is running
+	"$FW_HELPER" check-conflicts || true
+
+	procd_open_instance laved
+	procd_set_param command "$PROG" run --config "$RUNTIME_JSON"
+	# Never give up respawning: the watchdog releases the takeover while the daemon is down.
+	procd_set_param respawn 3600 5 0
+	procd_set_param limits nofile="65535 65535"
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param file "$RUNTIME_JSON"
+	procd_close_instance
+
+	procd_open_instance watchdog
+	procd_set_param command "$WATCHDOG"
+	procd_set_param respawn 3600 5 0
+	procd_close_instance
+}
+
+# Runs AFTER procd actually spawns `laved` (in OpenWrt rc.common, start_service only
+# submits the procd spec; polling inside start_service would deadlock before spawn!).
+service_started() {
+	config_load lave
+	local enabled
+	config_get_bool enabled main enabled 0
+	[ "$enabled" -eq 1 ] || return 0
+
+	local api_listen api_port tries
+	config_get api_listen main api_listen "127.0.0.1:9090"
+	api_port="${api_listen##*:}"
+	tries=0
+	while [ "$tries" -lt 30 ]; do
+		if /usr/bin/laved health --port "${api_port:-9090}" --timeout 1 >/dev/null 2>&1; then
+			break
+		fi
+		tries=$((tries + 1))
+		sleep 1
+	done
+
+	if ! /usr/bin/laved health --port "${api_port:-9090}" --timeout 1 >/dev/null 2>&1; then
+		rm -f "$KEEP_DATAPLANE"
+		logger -t lave -p daemon.err "laved did not become healthy; aborting firewall hijack to keep router online"
+		"$FW_HELPER" stop 2>/dev/null || true
+		"$DNS_HELPER" restore 2>/dev/null || true
+		return 1
+	fi
+
+	if ! "$FW_HELPER" start "$RUNTIME_JSON" "$NFT_FILE"; then
+		rm -f "$KEEP_DATAPLANE"
+		logger -t lave -p daemon.err "Firewall apply failed; rolling back to keep router online"
+		"$FW_HELPER" stop 2>/dev/null || true
+		return 1
+	fi
+
+	rm -f "$KEEP_DATAPLANE"
+	"$DNS_HELPER" apply || true
+	"$SUB_HELPER" sync-cron || true
+
+	# First start (or wiped overlay): fetch the CN-IP / GeoIP data in the background so
+	# `bypass_cn_ip` and GEOIP rules work without waiting for the daily cron.
+	local geoip_url
+	config_get geoip_url main geoip_url ""
+	if [ -n "$geoip_url" ] && { [ ! -s "$CONF_DIR/cn_ipv4.txt" ] || [ ! -s "$CONF_DIR/geo-index.json" ]; }; then
+		( sleep 20; "$SUB_HELPER" update-geo ) >/dev/null 2>&1 &
+	fi
+}
+
+stop_service() {
+	if [ -f "$KEEP_DATAPLANE" ]; then
+		logger -t lave "Preserving active nftables/routes/DNS across seamless upgrade"
+		return 0
+	fi
+	"$FW_HELPER" stop 2>/dev/null || true
+	"$DNS_HELPER" restore 2>/dev/null || true
+	"$SUB_HELPER" sync-cron 2>/dev/null || true
+}
+
+seamless_restart() {
+	mkdir -p "$RUN_DIR"
+	: > "$KEEP_DATAPLANE"
+	if ! restart; then
+		rm -f "$KEEP_DATAPLANE"
+		return 1
+	fi
+	rm -f "$KEEP_DATAPLANE"
+	return 0
+}
+
+reload_service() {
+	config_load lave
+	local enabled before after
+	config_get_bool enabled main enabled 0
+	if [ "$enabled" -ne 1 ]; then
+		stop
+		return 0
+	fi
+	before="$(cat "$BOOT_SIG" 2>/dev/null || true)"
+	generate_runtime_json
+	after="$(cat "$BOOT_SIG" 2>/dev/null || true)"
+	# Listeners, proxy mode, DNS mode, ACL and the API secret are bound at spawn and SIGHUP
+	# only reloads WRL/GeoIP rules: any startup-bound change (or a dead daemon) needs a respawn,
+	# otherwise firewall/dnsmasq would point at ports nobody listens on.
+	if [ -z "$before" ] || [ "$before" != "$after" ] || ! pidof laved >/dev/null 2>&1; then
+		seamless_restart
+		return $?
+	fi
+	procd_send_signal lave laved HUP
+}
+
+# Master switch. laved (and its WebUI) keep running either way; only the isolated
+# nftables table and the dnsmasq takeover are applied or released.
+intercept() {
+	case "$1" in
+		on|off) ;;
+		*) echo "Usage: $0 intercept on|off" >&2; return 64 ;;
+	esac
+	# Staged (uncommitted) UCI values are already visible to the helpers; commit only once the
+	# takeover really is in the requested state, so a failure never flips it on later.
+	uci set lave.main.intercept="$([ "$1" = on ] && echo 1 || echo 0)"
+	config_load lave
+	if [ "$1" = on ]; then
+		local api_listen
+		config_get api_listen main api_listen "127.0.0.1:9090"
+		if ! /usr/bin/laved health --port "${api_listen##*:}" --timeout 2 >/dev/null 2>&1; then
+			uci revert lave.main.intercept
+			echo "laved is not running" >&2
+			return 1
+		fi
+		generate_runtime_json
+		if ! "$FW_HELPER" start "$RUNTIME_JSON" "$NFT_FILE" || ! "$DNS_HELPER" apply; then
+			logger -t lave -p daemon.err "Master switch on failed; rolled back"
+			uci revert lave.main.intercept
+			"$FW_HELPER" stop 2>/dev/null || true
+			"$DNS_HELPER" restore 2>/dev/null || true
+			return 1
+		fi
+	else
+		generate_runtime_json
+		"$FW_HELPER" stop 2>/dev/null || true
+		"$DNS_HELPER" restore 2>/dev/null || true
+	fi
+	uci commit lave
+	# Keep runtime.json in sync and notify the running daemon via SIGHUP so `/api/v1/telemetry`
+	# reflects CLI / external `intercept on|off` switches immediately (no state drift).
+	generate_runtime_json
+	procd_send_signal lave laved HUP 2>/dev/null || true
+	logger -t lave "Master switch: LAN takeover $1"
+}
+
+service_triggers() {
+	procd_add_reload_trigger "lave"
+}

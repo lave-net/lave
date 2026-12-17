@@ -1,0 +1,4 @@
+module LaveFFI {
+    header "lave_ffi.h"
+    export *
+}
