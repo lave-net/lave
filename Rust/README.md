@@ -133,7 +133,7 @@ From `Rust/`, use a writable test directory, Python 3.10+, Git, tar, a Rust tool
 
 ```bash
 set -eu
-root="$(agent-governor test-dir --topic lave-kernel-compare --unique)/comparison"
+root="$(mktemp -d)/lave-kernel-compare"
 python3 -B benches/build_kernel_probes.py --before 9afba0e --after HEAD --out "$root"
 compare_lave_case() {
     bin="$1" name="$2" runs="$3"
@@ -157,7 +157,7 @@ compare_lave_case relay_latency relay-direct 12 -- --rss
 compare_lave_case relay_latency duplex 10 -- --in-memory --single-worker
 ```
 
-Outside an Orca workspace, set `root` to an unused absolute path. Each comparison alternates execution order, validates counters and emits individual logs, `runs.json` and `summary.csv`. The main columns give medians across runs. `paired_median_pct` is the median of each round's relative change. The direct probe counts any late AAAA datagram outside the timed echo. The family-cache probe seeds both answers and requires zero additional DNS queries. The warm probes exclude prewarming, and `--settled` waits 20 ms after prewarming. The relay RSS delta includes the proxy and both loopback endpoints. The duplex probe drives the actual frame relay over in-memory streams without TLS or the task scheduler. No benchmark contacts a live proxy or an ISP.
+Each comparison alternates execution order, validates counters and emits individual logs, `runs.json` and `summary.csv`. The main columns give medians across runs. `paired_median_pct` is the median of each round's relative change. The direct probe counts any late AAAA datagram outside the timed echo. The family-cache probe seeds both answers and requires zero additional DNS queries. The warm probes exclude prewarming, and `--settled` waits 20 ms after prewarming. The relay RSS delta includes the proxy and both loopback endpoints. The duplex probe drives the actual frame relay over in-memory streams without TLS or the task scheduler. No benchmark contacts a live proxy or an ISP.
 
 The `reuse_latency` probe runs the single-task AnyTLS confirmation and relay against an independent loopback TLS peer. Repeated streams have a unique response ID and complete a mutual FIN before the next checkout. It checks all 1,040 streams per socket and measures the last 1,024. The immediate case prepares a new socket for each of 128 streams. Only the `including-prewarm` metric includes TLS setup. With `--tasks`, prewarming and each client stream run as individual Tokio tasks, matching the proxy worker model. The inline control drives both operations from the caller. All three cases verify the number of checkouts and returns and require zero DNS traffic.
 
@@ -169,9 +169,6 @@ cargo fmt --manifest-path Rust/Cargo.toml --all -- --check
 cargo clippy --manifest-path Rust/Cargo.toml --workspace --all-targets -- -D warnings
 cargo test --manifest-path Rust/Cargo.toml --workspace
 
-# Build 3-slice Apple XCFramework (macOS, iOS device, iOS simulator) -> Rust/LaveFFI.xcframework
-./Rust/scripts/build-xcframework.sh
-
-# Head-to-head Swift vs Rust proxy benchmark
-python3 Rust/benches/compare_swift_vs_rust.py
+# Cross-compile static OpenWrt daemon (`laved`) for aarch64 / x86_64 / armv7
+./OpenWrt/scripts/build-openwrt-binary.sh aarch64
 ```

@@ -1990,7 +1990,7 @@ async fn zhidu_subscription_auto_upgrade_etag_304_and_metadata_roundtrip() {
 
     // Build a 织渡 lave.json payload with metadata and serve it with ETag + 304 support.
     let mut profile_doc: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../Packages/LaveKernel/Tools/Fixtures/public-routing.json"
+        "../../lave-core/tests/fixtures/public-routing.json"
     ))
     .unwrap();
     // Imported subscriptions are egress-validated like on the iPhone: give the structural

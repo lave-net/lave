@@ -2,7 +2,8 @@
 # Installs, upgrades or removes Lave on an OpenWrt / ImmortalWrt router over SSH (no SDK).
 #
 #   ./OpenWrt/scripts/install-to-router.sh root@192.168.1.1              install / upgrade
-#   ./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --deps       also install missing packages
+#   ./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --deps       also install required packages
+#   ./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --deps --cake  also install optional CAKE packages
 #   ./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --uninstall  stop, restore DNS/firewall, remove
 #
 # Upgrades keep /etc/config/lave and /etc/lave/*. A fresh install stays OFF until you press
@@ -10,14 +11,40 @@
 
 set -eu
 
-HOST="${1:?usage: $0 user@router [--deps|--uninstall]}"
-MODE="${2:-}"
+HOST=""
+WANT_DEPS=0
+WANT_CAKE=0
+UNINSTALL=0
+for arg in "$@"; do
+	case "$arg" in
+		--deps) WANT_DEPS=1 ;;
+		--cake) WANT_CAKE=1 ;;
+		--uninstall) UNINSTALL=1 ;;
+		-h|--help)
+			echo "Usage: $0 user@router [--deps] [--cake] [--uninstall]"
+			exit 0
+			;;
+		-*)
+			echo "Unknown option: $arg" >&2
+			exit 64
+			;;
+		*)
+			if [ -z "$HOST" ]; then
+				HOST="$arg"
+			else
+				echo "Unexpected argument: $arg" >&2
+				exit 64
+			fi
+			;;
+	esac
+done
+: "${HOST:?usage: $0 user@router [--deps] [--cake] [--uninstall]}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # LAVE_SSH overrides the ssh command, e.g. LAVE_SSH="ssh -i ~/.ssh/router -p 2222".
 SSH="${LAVE_SSH:-ssh -o ConnectTimeout=8}"
 
-if [ "$MODE" = "--uninstall" ]; then
+if [ "$UNINSTALL" = 1 ]; then
 	$SSH "$HOST" 'sh -s' <<'EOF'
 set -u
 if [ -x /etc/init.d/lave ]; then
@@ -28,7 +55,7 @@ fi
 /usr/share/lave/lave-firewall.sh stop 2>/dev/null || true
 /usr/share/lave/lave-dns.sh restore 2>/dev/null || true
 sed -i '/# lave-auto-update/d' /etc/crontabs/root 2>/dev/null && /etc/init.d/cron reload 2>/dev/null
-rm -f /usr/bin/laved /etc/init.d/lave /etc/hotplug.d/iface/99-lave /etc/hotplug.d/firewall/99-lave \
+rm -f /usr/bin/laved /usr/bin/lave /etc/init.d/lave /etc/hotplug.d/iface/99-lave /etc/hotplug.d/firewall/99-lave \
 	/lib/upgrade/keep.d/lave /etc/uci-defaults/99-lave \
 	/usr/libexec/rpcd/luci.lave /usr/share/rpcd/acl.d/luci-app-lave.json /usr/share/luci/menu.d/luci-app-lave.json
 fw4_dirty=0
@@ -50,10 +77,10 @@ fi
 
 ARCH="$($SSH "$HOST" uname -m)"
 echo "Router architecture: $ARCH"
-"$SCRIPT_DIR/build-openwrt-binary.sh" "$ARCH" >/dev/null
+"$SCRIPT_DIR/build-openwrt-binary.sh" "$ARCH"
 case "$ARCH" in
-	x86_64) BIN="$ROOT/../Rust/target/x86_64-unknown-linux-musl/release/laved" ;;
-	aarch64) BIN="$ROOT/../Rust/target/aarch64-unknown-linux-musl/release/laved" ;;
+	x86_64|amd64) BIN="$ROOT/../Rust/target/x86_64-unknown-linux-musl/release/laved" ;;
+	aarch64|arm64) BIN="$ROOT/../Rust/target/aarch64-unknown-linux-musl/release/laved" ;;
 	armv7*) BIN="$ROOT/../Rust/target/armv7-unknown-linux-musleabihf/release/laved" ;;
 	*) echo "Unsupported router architecture: $ARCH" >&2; exit 64 ;;
 esac
@@ -62,15 +89,21 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/usr/bin" "$STAGE/www"
 cp "$BIN" "$STAGE/usr/bin/laved"
+ln -sf laved "$STAGE/usr/bin/lave"
 cp -R "$ROOT/lave/files/." "$STAGE/"
 mv "$STAGE/etc/config/lave" "$STAGE/etc/config/lave.dist"
 cp -R "$ROOT/luci-app-lave/root/." "$STAGE/"
 cp -R "$ROOT/luci-app-lave/htdocs/." "$STAGE/www/"
 
 echo "Uploading…"
-COPYFILE_DISABLE=1 tar -cf - -C "$STAGE" . | $SSH "$HOST" 'rm -rf /tmp/lave-stage && mkdir -p /tmp/lave-stage && tar -xf - -C /tmp/lave-stage'
+TAR_FORMAT_OPT=""
+if tar --format ustar -cf /dev/null -C "$STAGE" ./usr/bin/lave >/dev/null 2>&1; then
+	TAR_FORMAT_OPT="--format ustar"
+fi
+# shellcheck disable=SC2086
+COPYFILE_DISABLE=1 tar $TAR_FORMAT_OPT -cf - -C "$STAGE" . | $SSH "$HOST" 'rm -rf /tmp/lave-stage && mkdir -p /tmp/lave-stage && tar -xf - -C /tmp/lave-stage'
 
-$SSH "$HOST" "WANT_DEPS='$MODE' sh -s" <<'EOF'
+$SSH "$HOST" "WANT_DEPS='$WANT_DEPS' WANT_CAKE='$WANT_CAKE' sh -s" <<'EOF'
 set -eu
 S=/tmp/lave-stage
 chown -R root:root "$S"
@@ -98,10 +131,18 @@ if [ "$WAS_RUNNING" = 1 ] && [ -x /usr/bin/laved ]; then
 	cp -p /usr/bin/laved "$PREV_BIN"
 fi
 
-(cd "$S" && find . -type f ! -name lave.dist) | while read -r f; do
+(cd "$S" && find . \( -type f -o -type l \) ! -name lave.dist) | while read -r f; do
 	mkdir -p "/$(dirname "$f")"
-	cp -p "$S/$f" "/$f.lave-new" && mv -f "/$f.lave-new" "/$f"
+	if [ -L "$S/$f" ]; then
+		_link_target="$(readlink "$S/$f" 2>/dev/null || true)"
+		if [ -n "$_link_target" ]; then
+			ln -sf "$_link_target" "/$f"
+		fi
+	else
+		cp -p "$S/$f" "/$f.lave-new" && mv -f "/$f.lave-new" "/$f"
+	fi
 done
+ln -sf laved /usr/bin/lave
 UPGRADE=1
 if [ ! -f /etc/config/lave ]; then
 	cp "$S/etc/config/lave.dist" /etc/config/lave
@@ -109,6 +150,9 @@ if [ ! -f /etc/config/lave ]; then
 	UPGRADE=0
 fi
 chmod 0755 /usr/bin/laved /etc/init.d/lave /usr/share/lave/*.sh /usr/libexec/rpcd/luci.lave
+for _hp in /etc/hotplug.d/iface/99-lave /etc/hotplug.d/firewall/99-lave; do
+	[ -f "$_hp" ] && chmod 0755 "$_hp"
+done
 # First-install defaults (random api_secret). On an upgrade it changes nothing, so the existing
 # /etc/config/lave keeps every value; on failure it stays queued for the next boot.
 if [ -f /etc/uci-defaults/99-lave ]; then
@@ -128,41 +172,60 @@ for db in /lib/apk/db/installed /usr/lib/opkg/status; do [ -f "$db" ] && touch "
 /etc/init.d/lave enable
 
 # Packages the transparent proxy needs (fresh images often lack the TPROXY/socket modules).
-missing=""
+core_missing=""
+opt_missing=""
 kmod_present() {
 	[ -d "/sys/module/$1" ] \
 		|| ls "/lib/modules/$(uname -r)/$1.ko"* >/dev/null 2>&1 \
 		|| lsmod 2>/dev/null | grep -q "^$1 "
 }
-kmod_present nft_tproxy || missing="$missing kmod-nft-tproxy"
-kmod_present nft_socket || missing="$missing kmod-nft-socket"
-kmod_present tun || [ -c /dev/net/tun ] || missing="$missing kmod-tun"
-ip -V 2>&1 | grep -q iproute2 || missing="$missing ip-full"
-[ -s /etc/ssl/certs/ca-certificates.crt ] || missing="$missing ca-bundle"
+kmod_present nft_tproxy || core_missing="$core_missing kmod-nft-tproxy"
+kmod_present nft_socket || core_missing="$core_missing kmod-nft-socket"
+kmod_present tun || [ -c /dev/net/tun ] || core_missing="$core_missing kmod-tun"
+ip -V 2>&1 | grep -q iproute2 || core_missing="$core_missing ip-full"
+[ -s /etc/ssl/certs/ca-certificates.crt ] || core_missing="$core_missing ca-bundle"
 if [ "$(uci -q get lave.main.tide_bbr || echo 0)" = "1" ]; then
-	kmod_present tcp_bbr || missing="$missing kmod-tcp-bbr"
+	kmod_present tcp_bbr || opt_missing="$opt_missing kmod-tcp-bbr"
 fi
-# WP6 Load Latency Guard (CAKE + IFB + act_ctinfo + act_mirred): installed when --deps is requested,
+# WP6 Load Latency Guard (CAKE + IFB + act_ctinfo + act_mirred): installed when --cake is requested,
 # or flagged if tide_cake / tide_cake_ingress is enabled in UCI.
 cake_want=0
-[ "$WANT_DEPS" = "--deps" ] && cake_want=1
+[ "$WANT_CAKE" = 1 ] && cake_want=1
 [ "$(uci -q get lave.main.tide_cake || echo 0)" = "1" ] && cake_want=1
 [ "$(uci -q get lave.main.tide_cake_ingress || echo 0)" = "1" ] && cake_want=1
 if [ "$cake_want" = 1 ]; then
-	kmod_present sch_cake || missing="$missing kmod-sched-cake"
-	kmod_present ifb || missing="$missing kmod-ifb"
-	kmod_present act_ctinfo || missing="$missing kmod-sched-ctinfo"
-	kmod_present act_mirred || missing="$missing kmod-sched-core"
-	command -v tc >/dev/null 2>&1 || missing="$missing tc-tiny"
+	kmod_present sch_cake || opt_missing="$opt_missing kmod-sched-cake"
+	kmod_present ifb || opt_missing="$opt_missing kmod-ifb"
+	kmod_present act_ctinfo || opt_missing="$opt_missing kmod-sched-ctinfo"
+	kmod_present act_mirred || opt_missing="$opt_missing kmod-sched-core"
+	command -v tc >/dev/null 2>&1 || opt_missing="$opt_missing tc-tiny"
 fi
-if [ -n "$missing" ]; then
-	if [ "$WANT_DEPS" = "--deps" ]; then
-		if command -v apk >/dev/null 2>&1; then apk update && apk add $missing
-		else opkg update && opkg install $missing; fi
+if [ -n "$core_missing" ] || [ -n "$opt_missing" ]; then
+	if [ "$WANT_DEPS" = 1 ]; then
+		if command -v apk >/dev/null 2>&1; then
+			apk update
+			[ -z "$core_missing" ] || apk add $core_missing
+			if [ -n "$opt_missing" ]; then
+				apk add $opt_missing || echo "Warning: optional packages could not be installed ($opt_missing); continuing without them." >&2
+			fi
+		else
+			opkg update
+			[ -z "$core_missing" ] || opkg install $core_missing
+			if [ -n "$opt_missing" ]; then
+				opkg install $opt_missing || echo "Warning: optional packages could not be installed ($opt_missing); continuing without them." >&2
+			fi
+		fi
 	else
-		echo "Missing packages:$missing"
-		if command -v apk >/dev/null 2>&1; then echo "  install them with: apk update && apk add$missing   (or rerun with --deps)"
-		else echo "  install them with: opkg update && opkg install$missing   (or rerun with --deps)"; fi
+		if [ -n "$core_missing" ]; then
+			echo "Missing required packages:$core_missing"
+			if command -v apk >/dev/null 2>&1; then echo "  install them with: apk update && apk add$core_missing   (or rerun with --deps)"
+			else echo "  install them with: opkg update && opkg install$core_missing   (or rerun with --deps)"; fi
+		fi
+		if [ -n "$opt_missing" ]; then
+			echo "Missing optional tuning packages:$opt_missing"
+			if command -v apk >/dev/null 2>&1; then echo "  install them with: apk update && apk add$opt_missing   (or rerun with --deps --cake)"
+			else echo "  install them with: opkg update && opkg install$opt_missing   (or rerun with --deps --cake)"; fi
+		fi
 	fi
 fi
 

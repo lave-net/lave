@@ -1634,8 +1634,7 @@ mod tests {
 
     #[test]
     fn c_abi_tunnel_telemetry_streaming_probe_and_resources_roundtrip() {
-        let profile_json =
-            include_bytes!("../../../../Packages/LaveKernel/Tools/Fixtures/public-routing.json");
+        let profile_json = include_bytes!("../../lave-core/tests/fixtures/public-routing.json");
         unsafe {
             let mut out_ptr: *mut u8 = ptr::null_mut();
             let mut out_len: usize = 0;
@@ -1725,8 +1724,7 @@ mod tests {
 
     #[test]
     fn c_abi_resource_marker_reuses_resident_bundle_or_asks_for_the_full_json() {
-        let profile_json =
-            include_bytes!("../../../../Packages/LaveKernel/Tools/Fixtures/public-routing.json");
+        let profile_json = include_bytes!("../../lave-core/tests/fixtures/public-routing.json");
         let bundle = r#"{"ruleSets":[{"id":"f","name":"FfiMarker","action":"direct","content":"DOMAIN-SUFFIX,ffi-marker.example\n"}]}"#;
         let cfg = |ext: &str| {
             serde_json::to_vec(
@@ -1837,8 +1835,7 @@ mod tests {
 
     #[test]
     fn ios_ffi_tide_defaults_memory_caps_and_overrides() {
-        let profile_json =
-            include_bytes!("../../../../Packages/LaveKernel/Tools/Fixtures/public-routing.json");
+        let profile_json = include_bytes!("../../lave-core/tests/fixtures/public-routing.json");
         unsafe {
             let received = Box::new(AtomicUsize::new(0));
             let ctx_ptr = (&raw const *received).cast_mut().cast::<c_void>();
@@ -1925,8 +1922,7 @@ mod tests {
     #[test]
     #[allow(clippy::too_many_lines)]
     fn c_abi_zhidu_metadata_needs_cn_geo_and_zero_downtime_profile_swap() {
-        let base_json =
-            include_str!("../../../../Packages/LaveKernel/Tools/Fixtures/public-routing.json");
+        let base_json = include_str!("../../lave-core/tests/fixtures/public-routing.json");
         let mut doc: serde_json::Value = serde_json::from_str(base_json).unwrap();
         doc["geo"] = serde_json::json!({ "GEOIP:CN": [] });
         doc["rules"].as_array_mut().unwrap().insert(

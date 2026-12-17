@@ -147,15 +147,19 @@ update_geo() {
 	tmp_v6="$(mktemp "$CONF_DIR/.cn-ipv6.XXXXXX")"
 	trap 'rm -f "$tmp_raw" "$tmp_geo" "$tmp_v4" "$tmp_v6"' EXIT INT TERM
 
-	# Multi-mirror fallback chain: try user-configured URL first, then resilient CN/CDN mirrors.
+	# Multi-mirror fallback chain: try user-configured URL first, then neutral public mirrors.
+	local tried=" "
 	for cand in \
 		"$url" \
-		"https://app.zhidu.app/rules/github/loyal-cncidr.list" \
 		"https://fastly.jsdelivr.net/gh/Loyalsoldier/geoip@release/Country-only-cn-private.mmdb" \
 		"https://testingcf.jsdelivr.net/gh/Loyalsoldier/geoip@release/Country-only-cn-private.mmdb" \
 		"https://github.com/Loyalsoldier/geoip/releases/latest/download/Country-only-cn-private.mmdb"
 	do
 		[ -n "$cand" ] || continue
+		case "$tried" in
+			*" $cand "*) continue ;;
+		esac
+		tried="$tried$cand "
 		if fetch_with_optional_proxy "$cand" "$tmp_raw" 32 \
 			&& "$PROG" compile-geo "$tmp_raw" "$tmp_geo" --cn-v4 "$tmp_v4" --cn-v6 "$tmp_v6"
 		then

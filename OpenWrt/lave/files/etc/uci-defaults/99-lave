@@ -16,7 +16,9 @@ uci_lave() {
 uci_lave -q get lave.main >/dev/null 2>&1 || exit 0
 uci_lave -q get lave.main.api_secret >/dev/null 2>&1 && exit 0
 
-secret="$(laved gen-secret 2>/dev/null)"
+laved_bin="$(command -v laved 2>/dev/null || true)"
+[ -n "$laved_bin" ] || laved_bin="/usr/bin/laved"
+secret="$("$laved_bin" gen-secret 2>/dev/null)"
 case "$secret" in
 	''|*[!0-9a-f]*) exit 1 ;;
 esac

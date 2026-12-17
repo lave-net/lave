@@ -2,7 +2,7 @@
 //!
 //! Lets an `OpenWrt` router running `laved` serve as a lightweight, zero-dependency,
 //! TLS 1.3 leaf-cert-pinned `AnyTLS` v2 home gateway so mobile/desktop Lave clients can
-//! reach LAN/NAS/HomeLab targets (`10.0.0.0/24`, `*.lan`, etc.) inside the **same single VPN
+//! reach LAN/NAS/HomeLab targets (`192.168.1.0/24`, `*.lan`, etc.) inside the **same single VPN
 //! tunnel** without conflicting with iOS's single-VPN slot or third-party mesh overlays.
 //!
 //! Security boundaries:
@@ -72,7 +72,7 @@ pub struct IpCidr {
 }
 
 impl IpCidr {
-    /// Parses a CIDR string (`"10.0.0.0/24"`, `"fd00::/8"`) or bare host IP (`"10.0.0.1"` -> `/32`).
+    /// Parses a CIDR string (`"192.168.1.0/24"`, `"fd00::/8"`) or bare host IP (`"192.168.1.1"` -> `/32`).
     pub fn parse(raw: &str) -> Result<Self, RuntimeError> {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -459,7 +459,7 @@ pub fn generate_home_gate_client_snippet(
         }
     }
     if clauses.is_empty() {
-        clauses.push("ip(10.0.0.0/24)".to_owned());
+        clauses.push("ip(192.168.1.0/24)".to_owned());
     }
     let expr = clauses.join(" || ");
     let wrl_rule =

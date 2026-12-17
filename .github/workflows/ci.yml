@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-and-openwrt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path Rust/Cargo.toml --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --manifest-path Rust/Cargo.toml --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --manifest-path Rust/Cargo.toml --workspace
+
+      - name: Check OpenWrt shell script syntax
+        run: |
+          for f in \
+            OpenWrt/scripts/*.sh \
+            OpenWrt/lave/files/etc/init.d/lave \
+            OpenWrt/lave/files/etc/uci-defaults/99-lave \
+            OpenWrt/lave/files/etc/hotplug.d/iface/99-lave \
+            OpenWrt/lave/files/etc/hotplug.d/firewall/99-lave \
+            OpenWrt/lave/files/usr/share/lave/*.sh \
+            OpenWrt/luci-app-lave/root/usr/libexec/rpcd/luci.lave
+          do
+            sh -n "$f"
+          done
+
+      - name: Run OpenWrt helper unit tests
+        run: python3 -m unittest OpenWrt/tests/test_chatgpt_voice_wrl.py

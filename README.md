@@ -54,10 +54,10 @@ Lave 正在打造与本开源内核同源的 **Apple 全平台原生客户端（
 
 ## 推荐搭配：织渡（ZhiDu / RuleWeaver）
 
-如果你希望以可视化方式维护跨设备分流规则、管理多机场订阅并进行云端编译，推荐搭配使用 **[织渡（ZhiDu / RuleWeaver）](https://zhidu.app)**（工作台：[https://app.zhidu.app](https://app.zhidu.app)）：
+如果你希望以可视化方式维护跨设备分流规则、管理多节点订阅源并进行云端编译，推荐搭配使用 **[织渡（ZhiDu / RuleWeaver）](https://zhidu.app)**（工作台：[https://app.zhidu.app](https://app.zhidu.app)）：
 
-- **可视化规则编排与订阅编译**：将多家机场订阅与自定义服务分流规则编译为 Lave 原生配置（`lave.json`），支持 ETag / `304 Not Modified` 增量检查与零断网热更新。
-- **规则混搭与一键下发**：支持保留当前机场节点的同时叠加独立规则方案，并可在规则页一键添加本机临时分流规则。
+- **可视化规则编排与订阅编译**：将多个订阅源与自定义服务分流规则编译为 Lave 原生配置（`lave.json`），支持 ETag / `304 Not Modified` 增量检查与零断网热更新。
+- **规则混搭与一键下发**：支持保留当前订阅源节点的同时叠加独立规则方案，并可在规则页一键添加本机临时分流规则。
 - **完全可选、支持自托管、零静默遥测**：Lave 本身可独立运行任意本地 WRL 规则或第三方标准订阅；织渡为可选集成，支持填写任意自托管 HTTPS 实例地址，未绑定时不产生任何后台上报或静默网络请求。
 
 ---
@@ -74,28 +74,35 @@ Lave 正在打造与本开源内核同源的 **Apple 全平台原生客户端（
 
 ## 快速开始
 
-### 1. 运行全套 Rust 工作区测试
+### 1. OpenWrt 路由器一键下载预编译包安装（推荐，无需编译环境）
+
+支持 `x86_64` / `aarch64` / `armv7` OpenWrt 24.10+ 与 ImmortalWrt：
 
 ```sh
+wget -qO- https://raw.githubusercontent.com/lave-net/lave/main/OpenWrt/scripts/install-release.sh | sh -s -- --deps
+```
+
+> 安装包包含 `/usr/bin/laved`、`/usr/bin/lave -> laved` 命令行软链、`luci-app-lave` 面板与全部服务脚本，并通过 `SHA256SUMS` 校验完整性；支持 `--cake` 顺带安装可选流量整形包、`--uninstall` 干净卸载。
+
+### 2. 从源码克隆并在本机交叉编译推送到路由器
+
+```sh
+# 1. 克隆仓库并运行全套 Rust 工作区测试（需要 Rust >= 1.91）
+git clone https://github.com/lave-net/lave.git && cd lave
 cargo test --manifest-path Rust/Cargo.toml --workspace
-```
 
-### 2. 为 OpenWrt 交叉编译 `laved`
-
-```sh
-# 准备 Rust + cargo-zigbuild + zig（将 zig 放进 PATH 或设置 ZIG_HOME）
+# 2. 准备交叉编译工具：zig + cargo-zigbuild（macOS/无 musl 交叉链环境需要）
 cargo install --locked cargo-zigbuild
-export ZIG_HOME=/path/to/zig
+export ZIG_HOME=/path/to/zig   # 若 zig 已在 PATH 可省略
 
-# 编译目标架构：x86_64 | aarch64 | armv7 | native
+# 3. 交叉编译静态 musl 二进制（x86_64 | aarch64 | armv7 | native）并一键推送安装
 ./OpenWrt/scripts/build-openwrt-binary.sh aarch64
-```
-
-### 3. 一键安装到 OpenWrt 路由器
-
-```sh
 ./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --deps
 ```
+
+### 3. OpenWrt SDK 源码集成编译（`.ipk` / `.apk`）
+
+可将 `OpenWrt/lave` 与 `OpenWrt/luci-app-lave` 软链或复制到 OpenWrt SDK 的 `package/` 目录，若复制出来编译可通过 `make package/lave/compile LAVE_RUST_DIR=/path/to/lave/Rust V=s` 指定 `Rust/` 路径（详见 [`OpenWrt/README.md`](OpenWrt/README.md)）。
 
 更多文档请参阅：
 - [`Rust/README.md`](Rust/README.md) — Rust 2024 工作区、延迟优化与各 Crate 详情

@@ -1,0 +1,95 @@
+name: Release OpenWrt
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (defaults to ref name or v0.2.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          elif [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            ver="$(awk -F'"' '/^version *= *"/ {print $2; exit}' Rust/Cargo.toml)"
+            echo "tag=v${ver}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust toolchain with OpenWrt musl targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, armv7-unknown-linux-musleabihf
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Rust
+
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: latest
+
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@cargo-zigbuild
+
+      - name: Build and package OpenWrt binaries
+        run: |
+          set -eu
+          rm -rf dist
+          mkdir -p dist
+
+          package_arch() {
+            arch="$1"
+            target="$2"
+            ./OpenWrt/scripts/build-openwrt-binary.sh "$arch"
+            stage="dist/stage-${arch}"
+            mkdir -p "$stage/usr/bin" "$stage/www"
+            cp "Rust/target/${target}/release/laved" "$stage/usr/bin/laved"
+            chmod 0755 "$stage/usr/bin/laved"
+            ln -sf laved "$stage/usr/bin/lave"
+            cp -R OpenWrt/lave/files/. "$stage/"
+            mv "$stage/etc/config/lave" "$stage/etc/config/lave.dist"
+            cp -R OpenWrt/luci-app-lave/root/. "$stage/"
+            cp -R OpenWrt/luci-app-lave/htdocs/. "$stage/www/"
+            tar --format=ustar -czf "dist/lave-openwrt-${arch}.tar.gz" -C "$stage" .
+            cp "Rust/target/${target}/release/laved" "dist/laved-${arch}"
+            rm -rf "$stage"
+          }
+
+          package_arch x86_64 x86_64-unknown-linux-musl
+          package_arch aarch64 aarch64-unknown-linux-musl
+          package_arch armv7 armv7-unknown-linux-musleabihf
+
+          (cd dist && sha256sum lave-openwrt-*.tar.gz laved-* > SHA256SUMS)
+          ls -lh dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/lave-openwrt-*.tar.gz
+            dist/laved-*
+            dist/SHA256SUMS

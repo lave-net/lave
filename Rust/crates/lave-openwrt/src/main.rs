@@ -1,7 +1,8 @@
 //! `laved` — Unified `OpenWrt` soft-router proxy daemon & zero-dependency operational CLI.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use lave_core::import_subscription;
 use lave_core::profile::CompiledRoutingProfile;
@@ -35,7 +36,7 @@ fn print_usage() {
            laved health [--port 9090] [--timeout 3]\n  \
            laved gen-secret\n  \
            laved tune check | status | apply [--detach] [ID…] | undo [--detach]\n  \
-           laved fetch <url> <out-file> [--max-mb 32] [--ua <user-agent>]\n  \
+           laved fetch <url> <out-file> [--max-mb 32] [--ua <user-agent>] [--proxy <ip:port>] [--zhidu-lave]\n  \
            laved default-config\n  \
            laved version",
         env!("CARGO_PKG_VERSION")
@@ -897,17 +898,30 @@ fn cmd_fetch(args: &[String]) -> ExitCode {
     } else {
         url.clone()
     };
+    if let Ok(cfg) = RouterConfig::from_file(Path::new("/var/run/lave/runtime.json")) {
+        lave_runtime::set_outbound_socket_mark(cfg.routing_mark);
+        lave_runtime::set_outbound_bind_device(cfg.outbound_interface);
+    }
     let Ok(rt) = Builder::new_current_thread().enable_all().build() else {
         eprintln!("laved fetch: failed to create runtime");
         return ExitCode::FAILURE;
     };
-    let route = lave_openwrt::fetch::Route {
-        proxy,
-        user_agent,
-        send_lave_capabilities: zhidu_lave,
-        ..lave_openwrt::fetch::Route::default()
-    };
     let res = rt.block_on(async {
+        let dns = CompiledRoutingProfile::from_json_bytes(
+            &lave_openwrt::config::default_empty_profile_json(false),
+        )
+        .ok()
+        .and_then(|profile| {
+            lave_runtime::RuntimeDns::from_settings(profile.dns_settings.as_ref()).ok()
+        })
+        .map(Arc::new);
+        let route = lave_openwrt::fetch::Route {
+            proxy,
+            dns,
+            user_agent,
+            send_lave_capabilities: zhidu_lave,
+            ..lave_openwrt::fetch::Route::default()
+        };
         lave_openwrt::fetch::fetch(&effective_url, &route, max_mb * 1024 * 1024).await
     });
     match res {
@@ -927,8 +941,38 @@ fn cmd_fetch(args: &[String]) -> ExitCode {
     }
 }
 
+fn is_lave_cli_invocation(arg0: Option<&str>) -> bool {
+    arg0.and_then(|raw| Path::new(raw).file_name())
+        .and_then(|name| name.to_str())
+        == Some("lave")
+}
+
+fn run_as_lave_cli(args: &[String]) -> ExitCode {
+    if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
+        lave_openwrt::ai_cli::print_ai_usage("lave");
+        return ExitCode::SUCCESS;
+    }
+    if matches!(args[0].as_str(), "-V" | "--version" | "version") {
+        println!(
+            "lave {} (schema v{})",
+            env!("CARGO_PKG_VERSION"),
+            lave_openwrt::ai_cli::CLI_SCHEMA_VERSION
+        );
+        return ExitCode::SUCCESS;
+    }
+    if args[0] == "ai" {
+        return lave_openwrt::ai_cli::run_ai_cli("lave", &args[1..]);
+    }
+    lave_openwrt::ai_cli::run_ai_cli("lave", args)
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut raw_args = std::env::args();
+    let program_name = raw_args.next();
+    let args: Vec<String> = raw_args.collect();
+    if is_lave_cli_invocation(program_name.as_deref()) {
+        return run_as_lave_cli(&args);
+    }
     let Some(cmd) = args.first().map(String::as_str) else {
         print_usage();
         return ExitCode::SUCCESS;
@@ -982,5 +1026,19 @@ fn main() -> ExitCode {
             print_usage();
             ExitCode::from(64)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_lave_cli_invocation;
+
+    #[test]
+    fn detects_lave_symlink_argv0() {
+        assert!(is_lave_cli_invocation(Some("lave")));
+        assert!(is_lave_cli_invocation(Some("/usr/bin/lave")));
+        assert!(!is_lave_cli_invocation(Some("laved")));
+        assert!(!is_lave_cli_invocation(Some("/usr/bin/laved")));
+        assert!(!is_lave_cli_invocation(None));
     }
 }

@@ -1,6 +1,6 @@
 # Lave 内核与宿主接入
 
-> 注：本文记录 `Packages/LaveKernel` 的早期 Swift 显式代理实现与基础策略规范。当前全平台生产内核（Apple Packet Tunnel / OpenWrt / CLI）已统一迁移至 Rust 工作区，详见 [`Rust/README.md`](../Rust/README.md) 与 [`docs/lave-rule-language.md`](lave-rule-language.md)。
+> 注：本文记录早期未随本开源仓库一同发布的历史 Swift 显式代理原型实现与基础策略规范，仅作设计演变参考。当前全平台生产内核（OpenWrt / CLI / FFI）已统一迁移至 Rust 2024 工作区，详见 [`Rust/README.md`](../Rust/README.md) 与 [`docs/lave-rule-language.md`](lave-rule-language.md)。
 
 `LaveKernel` 用 Foundation 表达目的地、策略、SOCKS 字段和 CONNECT 响应。`LaveApple` 管理监听、拨号、双向传输、超时和停止。`lave-proxy` 将同一套逻辑暴露给 Mac 上支持显式代理的应用。库声明 macOS 14、iOS 17 起可用（早期验收与基线记录见内部归档文档）。
 
@@ -37,9 +37,9 @@ Mac 应用 / iPhone 应用内 URLSession
 
 CLI 收到 `SIGHUP` 后完整校验文件，再在监听器队列切换策略。新接受的连接使用新策略，已有连接沿用接受时的快照，校验失败继续使用旧配置。未知规则、浮点数/布尔值伪装整数或缺少引用的网关均会报错。配置上限 1 MiB、4096 条规则。入口支持 SOCKS5 无认证 CONNECT，BIND 与 UDP ASSOCIATE 返回状态 7，拒绝规则返回 2，直连 `ECONNREFUSED` / `ENETUNREACH` / `EHOSTUNREACH` 分别映射 RFC 1928 状态 5 / 3 / 4。HTTPS 网关不提供远端绑定地址，此时 SOCKS 回包的 BND 地址与端口置零。
 
-## 在 Apple 应用中使用
+## 在 Apple 应用中使用（历史 Swift 原型参考）
 
-在 Xcode 添加本地 Swift 包 `Packages/LaveKernel`，链接 `LaveApple` 和 `LaveKernel`。应用可直接通过 `Policy(defaultRoute:rules:gateway:)` 或 `Policy(json:)` 构造策略，持有 `ProxyServer`，选择端口 0 让系统分配端口，调用 `start()`。收到 `.listening(port)` 后，用返回的端口创建业务 session。
+在早期 Apple 宿主原型中，通过本地 Swift 包链接核心策略库；现代跨端接入请直接使用 Rust 工作区的 [`lave-ffi`](../Rust/crates/lave-ffi/include/lave_ffi.h) C ABI。应用可直接通过 `Policy(defaultRoute:rules:gateway:)` 或 `Policy(json:)` 构造策略，持有 `ProxyServer`，选择端口 0 让系统分配端口，调用 `start()`。收到 `.listening(port)` 后，用返回的端口创建业务 session。
 
 ```swift
 import Foundation

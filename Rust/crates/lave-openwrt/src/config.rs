@@ -221,7 +221,7 @@ pub struct RouterConfig {
     pub home_gate_password: String,
     /// Optional mode-0600 file containing the Home Gate password (overrides `home_gate_password`).
     pub home_gate_password_file: Option<PathBuf>,
-    /// Destination CIDR allowlist enforced by Home Gate ACL (default `["10.0.0.0/24"]`).
+    /// Destination CIDR allowlist enforced by Home Gate ACL (default `["192.168.1.0/24"]`).
     pub home_gate_allowed_cidrs: Vec<String>,
     /// Allow non-whitelisted public destinations through Home Gate (default `false` — never open proxy).
     pub home_gate_allow_all_targets: bool,
@@ -313,7 +313,7 @@ impl Default for RouterConfig {
             home_gate_key_path: None,
             home_gate_password: String::new(),
             home_gate_password_file: None,
-            home_gate_allowed_cidrs: vec!["10.0.0.0/24".to_owned()],
+            home_gate_allowed_cidrs: vec!["192.168.1.0/24".to_owned()],
             home_gate_allow_all_targets: false,
             home_gate_allow_udp: true,
             fake_ip_cidr: "198.19.0.0/16".to_owned(),

@@ -19,7 +19,7 @@ define Package/lave
   SUBMENU:=Web Servers/Proxies
   TITLE:=Lave Rust 2024 Soft-Router Proxy Daemon (TPROXY/TUN/DNS/WRL)
   URL:=https://github.com/lave-net/lave
-  DEPENDS:=+ca-bundle +ip-full +kmod-nft-tproxy +kmod-nft-socket +kmod-tun +nftables-json
+  DEPENDS:=+ca-bundle +ip-full +kmod-nft-tproxy +kmod-nft-socket +kmod-tun +nftables
 endef
 
 define Package/lave/description
@@ -32,19 +32,21 @@ endef
 define Package/lave/conffiles
 /etc/config/lave
 /etc/lave/rules.wrl
-/etc/lave/.dnsmasq-backup.env
 endef
 
 RUST_PKG_FEATURES:=
-CARGO_PKG_MANIFEST_PATH:=$(CURDIR)/../../Rust/Cargo.toml
+LAVE_MAKEFILE_DIR:=$(realpath $(dir $(lastword $(MAKEFILE_LIST))))
+LAVE_RUST_DIR?=$(abspath $(LAVE_MAKEFILE_DIR)/../../Rust)
+CARGO_PKG_MANIFEST_PATH:=$(LAVE_RUST_DIR)/Cargo.toml
 
-LAVE_REPO_ROOT:=$(abspath $(CURDIR)/../..)
+LAVE_REPO_ROOT:=$(abspath $(LAVE_RUST_DIR)/..)
 LAVE_CARGO_HOME:=$(if $(CARGO_HOME),$(CARGO_HOME),$(HOME)/.cargo)
 LAVE_REMAP_FLAGS:=--remap-path-prefix=$(LAVE_REPO_ROOT)=/lave --remap-path-prefix=$(LAVE_CARGO_HOME)=/cargo --remap-path-prefix=$(HOME)=/home
 
 define Build/Compile
 	$(CARGO_VARS) RUSTFLAGS="$$RUSTFLAGS $(LAVE_REMAP_FLAGS)" cargo build \
 		--manifest-path $(CARGO_PKG_MANIFEST_PATH) \
+		--locked \
 		--bin laved \
 		--release \
 		--target $(RUSTC_TARGET_ARCH)
@@ -52,10 +54,12 @@ endef
 
 define Package/lave/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(CURDIR)/../../Rust/target/$(RUSTC_TARGET_ARCH)/release/laved $(1)/usr/bin/laved
+	$(INSTALL_BIN) $(LAVE_RUST_DIR)/target/$(RUSTC_TARGET_ARCH)/release/laved $(1)/usr/bin/laved
+	$(LN) laved $(1)/usr/bin/lave
 
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/etc/config/lave $(1)/etc/config/lave
+	chmod 0600 $(1)/etc/config/lave
 
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/lave $(1)/etc/init.d/lave

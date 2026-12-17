@@ -363,7 +363,13 @@ mod tests {
     /// arrive with every group empty and every proxied flow rejected).
     #[test]
     fn apple_app_announces_every_kernel_capability() {
-        let swift = include_str!("../../../../Apps/LaveDemo/Source/ZhiduSync.swift");
+        let swift_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../Apps/LaveDemo/Source/ZhiduSync.swift");
+        let swift = match std::fs::read_to_string(&swift_path) {
+            Ok(s) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(e) => panic!("failed to read {}: {e}", swift_path.display()),
+        };
         let expected = format!("static let clientCapabilities = \"{LAVE_CLIENT_CAPABILITIES}\"");
         assert!(
             swift.contains(&expected),

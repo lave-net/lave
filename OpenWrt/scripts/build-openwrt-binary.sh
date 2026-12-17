@@ -56,7 +56,8 @@ fi
 if [ -n "$OUT_DIR" ]; then
 	mkdir -p "$OUT_DIR"
 	cp "$BIN" "$OUT_DIR/laved"
-	echo "Copied binary to $OUT_DIR/laved"
+	ln -sf laved "$OUT_DIR/lave"
+	echo "Copied binary to $OUT_DIR/laved (and symlinked $OUT_DIR/lave -> laved)"
 fi
 
 ls -lh "$BIN"

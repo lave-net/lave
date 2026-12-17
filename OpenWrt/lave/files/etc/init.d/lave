@@ -146,7 +146,7 @@ generate_runtime_json() {
 	acl_ip_arr="$(json_array_from_uci_list main acl_ip)"
 	acl_mac_arr="$(json_array_from_uci_list main acl_mac)"
 	hg_cidr_arr="$(json_array_from_uci_list main home_gate_allowed_cidr)"
-	[ "$hg_cidr_arr" = "[]" ] && hg_cidr_arr='["10.0.0.0/24"]'
+	[ "$hg_cidr_arr" = "[]" ] && hg_cidr_arr='["192.168.1.0/24"]'
 
 	local forced_json="null"
 	[ -n "$forced_node" ] && forced_json="\"$(json_escape "$forced_node")\""

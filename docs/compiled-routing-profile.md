@@ -1,6 +1,8 @@
-# 离线编译与 Apple 核心路由
+# 离线编译与路由配置规范
 
-在已安装 PyYAML 的 Python 环境调用以下入口。含 IP-ASN/GEOIP 的配置还需安装 maxminddb 并提供与源配置运行时一致的两个本地数据库。本次验证版本分别为 6.0.4 和 3.3.0。
+> 注：本节开头示例脚本保留自早期 Swift 离线编译原型阶段（该 Swift 包未包含在独立开源仓库中）。在当前 Rust 2024 公开仓库，请直接通过 `laved convert-sub` / `laved check-config` 进行离线转换与校验，或运行 `cargo test --manifest-path Rust/Cargo.toml -p lave-core` 复验所有公开 fixture。
+
+在已安装 PyYAML 的 Python 环境调用早期原型入口（含 IP-ASN/GEOIP 的配置还需安装 maxminddb 6.0.4 与 3.3.0）：
 
 ```sh
 python3 Packages/LaveKernel/Tools/compile-profile.py private.yaml /private/output/profile.json \
@@ -25,7 +27,7 @@ iPhone 的包处理层拿不到发起连接的进程名。`PROCESS-NAME`、`PROC
 | Geo | 从冻结的 ASN、Geo 数据库提取被引用的 7 个值，合并为 9,885 个 IPv4/IPv6 前缀 |
 | DNS 与 hosts | 保留原始 15 个 DNS 字段，含 4 条 nameserver-policy、17 个 fake-ip-filter 和顶层 2 项 hosts。路由测试未执行 DNS 传输或 Fake-IP 分配 |
 
-在主机直接加载编译产物，未预取地址时，www.apple.com、www.gstatic.com、www.baidu.com、github.com、www.youtube.com 的零基命中分别为 5309、3619、5802、3185、1280。example.org 未给 IP 时命中 6251，人工指定 223.5.5.5 后命中 6250。人工地址仅用于验证规则优先级。公开 fixture 覆盖 AND、边界地址、域名规则集、no-resolve、补解析、组空回退与容差，运行 `swift test --package-path Packages/LaveKernel` 可复验。
+在主机直接加载编译产物，未预取地址时，www.apple.com、www.gstatic.com、www.baidu.com、github.com、www.youtube.com 的零基命中分别为 5309、3619、5802、3185、1280。example.org 未给 IP 时命中 6251，人工指定 223.5.5.5 后命中 6250。人工地址仅用于验证规则优先级。公开 fixture 覆盖 AND、边界地址、域名规则集、no-resolve、补解析、组空回退与容差，在当前开源工作区运行 `cargo test --manifest-path Rust/Cargo.toml -p lave-core` 可复验（[public-routing.json](../Rust/crates/lave-core/tests/fixtures/public-routing.json)）。
 
 组可带可选的 `icon`（与 Mihomo 同名字段），只用于界面展示，不参与路由。Rust 摘要只转交 `https://` 开头、不超过 2048 字节、不含空白、控制字符和反斜杠的地址，其余一律丢弃。织渡给 Lave 的配置与 Mihomo、Loon 使用同一套托管策略图标。
 

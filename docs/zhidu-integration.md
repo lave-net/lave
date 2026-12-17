@@ -41,7 +41,7 @@
     "schemaVersion": 1,
     "provider": "zhidu",
     "workbenchOrigin": "https://app.zhidu.app",
-    "collectionName": "主力家庭机场",
+    "collectionName": "主力家庭订阅",
     "releaseId": "rel-...",
     "publishedAt": "2026-11-30T08:00:00.000Z",
     "refreshIntervalHours": 6,
@@ -60,7 +60,7 @@
 
 - `ETag`：支持 `If-None-Match` 条件刷新，未变更返回 `304 Not Modified`。
 - `Subscription-Userinfo`：流量用量与到期时间（`upload=...; download=...; total=...; expire=...`）。
-- `Profile-Update-Interval`：按机场更新计划计算的小时间隔。
+- `Profile-Update-Interval`：按订阅源更新计划计算的小时间隔。
 - `X-RuleWeaver-Release-Id`：发布版本标识。
 - `Cache-Control: private,no-store,no-transform`。
 
@@ -75,10 +75,10 @@ X-Lave-Capabilities: anytls-ca,ss-aead-obfs-http
 - 带 `anytls-ca` 时，织渡会保留**没有证书指纹的 AnyTLS 节点**（以前会作为 `omittedNodes` 略过，提示「缺少 Lave 必需的证书指纹或凭据字段」）：
   - 有 `fingerprint` → **固定指纹**（Pinned）：只接受该 SHA-256 叶证书。
   - 无指纹 → **系统 CA**：按 SNI 做完整证书链与主机名校验（与 Mihomo 默认行为一致）。
-  - 无指纹且 `skip-cert-verify: true` → **跳过证书校验**：仍校验 TLS 握手签名，但不校验证书链（仅当机场原配置本身声明了跳过校验时才会出现）。
+  - 无指纹且 `skip-cert-verify: true` → **跳过证书校验**：仍校验 TLS 握手签名，但不校验证书链（仅当订阅源原配置本身声明了跳过校验时才会出现）。
 - 不带该请求头的旧客户端继续收到只含固定指纹节点的配置，不会拿到解析不了的节点；两种变体的 `ETag` 各自独立。
 - 三端都声明 `ss-aead-obfs-http`。织渡按此能力下发使用 AES-128-GCM、AES-256-GCM 或 ChaCha20-IETF-Poly1305 的 Shadowsocks 节点，支持无插件及带 `mode: http` 和 `host` 的 simple-obfs。订阅保留节点的 UDP 开关。缺了这项能力，纯 Shadowsocks 订阅源的节点会全部被略过，策略组只剩 `REJECT`。
-- App 的能力列表（`ZhiduURLHelper.clientCapabilities`）必须等于内核的 `LAVE_CLIENT_CAPABILITIES`，`lave-core` 有测试校验两者一致。
+- Apple 客户端的能力列表与 Rust 内核的 `LAVE_CLIENT_CAPABILITIES` 保持一致（由 `lave-core` 单元测试校验）。
 - Rust 内核：`lave_runtime::tls::NodeCertMode`，`lave-core` 的转换器同样接受 `anytls://…?insecure=1` 与 Clash `skip-cert-verify`。
 
 ### 同令牌自动升级规则
@@ -106,7 +106,7 @@ X-Lave-Capabilities: anytls-ca,ss-aead-obfs-http
 
 ### 5.1 织渡 → Lave
 
-- **URL Scheme**（注册在 `Apps/LaveDemo/AppInfo.plist`）：
+- **URL Scheme**（Apple 客户端支持以下深链）：
   - `lave://install?url=<lave.json>&name=<可选名称>&workbench=<可选工作台地址>`：一键唤起 Lave 并预填订阅。
   - `lave://refresh`：立即检查织渡订阅更新（等待冷启动加载完成后走 `If-None-Match`）。
   - `lave://router?url=<lave.json>`：打开软路由协同面板并预填待推送订阅。
@@ -118,7 +118,7 @@ X-Lave-Capabilities: anytls-ca,ss-aead-obfs-http
 
 - 在 iPhone / macOS 的本机临时 WRL 规则卡片、OpenWrt LuCI 面板或 `laved` 内置 WebUI 的 Trace 抽屉中，可选择匹配粒度（智能 eTLD+1 主域名后缀 / 精确域名 / IP 网段）与目标动作，点击 **「回流到织渡」/「同步到织渡 ↗」**，跳转：
   `https://app.zhidu.app/?laveRule=1&domain=<域名>&action=<direct|proxy|reject>&kind=<domain-suffix|domain|ip-cidr>&collectionName=<合集名>`
-- 织渡登录态会话使用 `SameSite=Lax`（写接口严格校验 `Origin`），未登录时经白名单 `/login?next=` 自动保留回流参数；顶部横幅支持行内编辑匹配类型、规则值（含一键「提炼主域名」）、规则名称、目标机场与智能默认策略组，确认加入草稿后立即呈现 **「立即检查并发布」** 按钮（不静默发布）。
+- 织渡登录态会话使用 `SameSite=Lax`（写接口严格校验 `Origin`），未登录时经白名单 `/login?next=` 自动保留回流参数；顶部横幅支持行内编辑匹配类型、规则值（含一键「提炼主域名」）、规则名称、目标订阅源与智能默认策略组，确认加入草稿后立即呈现 **「立即检查并发布」** 按钮（不静默发布）。
 - 从织渡工作台切回 Lave App（15 分钟内）会自动触发一次轻量 `If-None-Match` 检查，实现「改完发布 → 切回即生效」。
 
 ## 6. iPhone / macOS ↔ OpenWrt 软路由协同
@@ -129,18 +129,18 @@ X-Lave-Capabilities: anytls-ca,ss-aead-obfs-http
 - **到家防双重代理**：当检测到本机隧道与家庭软路由同时接管流量时，总览页弹出柔和提示条，一键暂停本机隧道避免双重代理与耗电。
 - **macOS 菜单栏实况控制台**：驱动真实 Rust SOCKS5 代理、显示实时速率与连接计数、一键复制终端 `export all_proxy=socks5h://127.0.0.1:<port>` 命令、切换策略组、检查织渡更新并直接控制家庭软路由开关。
 
-### 6.1 软路由直接绑定织渡账号（与 App 同款「全部机场 + 规则混搭」）
+### 6.1 软路由直接绑定织渡账号（与 App 同款「全部订阅源 + 规则混搭」）
 
 LuCI「Lave → 出口」顶部的 **织渡账号** 卡片（守护进程接口 `GET /api/v1/zhidu/account`、`POST /api/v1/zhidu/account/{connect,refresh,select,overlay,disconnect}`）：
 
 - **绑定**：账号密码登录（`POST /api/lave/auth/login`，换取 90 天只读令牌 `lave:account:read`，**不保存明文密码**），或粘贴织渡「连接织渡账号到 Lave」对话框里的 `lave://account?…` 授权链接。
-- **全部机场**：列出账号下所有机场（节点数、策略组、服务规则、剩余流量/到期、未发布/有待发布更新）。「选用此机场」= 节点与规则都切到该机场（与 App 一致），优先使用公开交付链接；没有公开链接的机场经账号接口 `…/account/collections/<id>/lave.json` 携带令牌读取。
-- **规则混搭**：保留当前机场的节点，套用账号规则库方案（`…/account/schemes/<id>/rules.json`）或另一个机场的规则；内核 `lave_core::mix_rule_overlay`（`ProfileRuleMixer.swift` 的 Rust 移植）会补齐缺失策略组、修剪不可达策略组，并写入 `zhidu.ruleOverlay`。每次定时/手动更新都会重新混搭；混搭结果与在用配置字节一致时不重载引擎。混搭失败则保留上一次配置并在订阅卡片报错。
-- **退出**：清除令牌；若当前机场只能经账号接口读取，则停止自动更新（节点保留）；若存在混搭，自动恢复机场自己的规则。
+- **全部订阅源**：列出账号下所有订阅源（节点数、策略组、服务规则、剩余流量/到期、未发布/有待发布更新）。「选用此订阅源」= 节点与规则都切到该订阅源（与 App 一致），优先使用公开交付链接；没有公开链接的订阅源经账号接口 `…/account/collections/<id>/lave.json` 携带令牌读取。
+- **规则混搭**：保留当前订阅源的节点，套用账号规则库方案（`…/account/schemes/<id>/rules.json`）或另一个订阅源的规则；内核 `lave_core::mix_rule_overlay` 与 Apple 客户端共享一致的混搭语义，会补齐缺失策略组、修剪不可达策略组，并写入 `zhidu.ruleOverlay`。每次定时/手动更新都会重新混搭；混搭结果与在用配置字节一致时不重载引擎。混搭失败则保留上一次配置并在订阅卡片报错。
+- **退出**：清除令牌；若当前订阅源只能经账号接口读取，则停止自动更新（节点保留）；若存在混搭，自动恢复订阅源自己的规则。
 
 ## 7. 安全边界
 
 - 所有织渡订阅链接（含私有 token）与软路由 API 密钥均只保存在设备本机 Keychain（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`）或 OpenWrt 仅 root 可读文件（`0600`），界面与日志仅展示脱敏形式（`https://sub.zhidu.app/s/…/lave.json`）。
 - 拉取织渡订阅使用无缓存、无 Cookie 的 `URLSessionConfiguration.ephemeral`。
-- 软路由的织渡账号令牌只存于 `/etc/lave/zhidu-account.json`（`0600`，随 sysupgrade 保留），任何接口、LuCI 与日志都不返回令牌或机场交付链接；`Authorization: Bearer` 只发往绑定时的织渡源站且仅限 `/api/lave/account/` 路径，公开交付链接 `/s/<token>/…` 从不携带令牌，POST 请求不跟随重定向。
+- 软路由的织渡账号令牌只存于 `/etc/lave/zhidu-account.json`（`0600`，随 sysupgrade 保留），任何接口、LuCI 与日志都不返回令牌或订阅源交付链接；`Authorization: Bearer` 只发往绑定时的织渡源站且仅限 `/api/lave/account/` 路径，公开交付链接 `/s/<token>/…` 从不携带令牌，POST 请求不跟随重定向。
 - 织渡公网交付链路零 D1 写入、零表结构变更；规则回流严禁静默自动发布。

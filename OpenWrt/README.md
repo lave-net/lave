@@ -10,8 +10,8 @@
 
 | # | 主流软路由插件常见诟病 | Lave OpenWrt 根治方案 |
 | :-: | :--- | :--- |
-| **1** | **配置项成百上千、新手一改就断网** | 沿用 Lave「道岔」4 页导航（总览 / 出口 / 规则 / 设置，LuCI 与独立 WebUI 完全一致） + 主路由/旁路由一键拓扑预设 + 规则编译期 `W001–W009` 静态验错与 `expect` 断言，错误配置直接拒绝加载、永不断网。 |
-| **2** | **DNS 污染、DNS 泄漏、dnsmasq/MosDNS 双重劫持死循环** | 内置双栈 UDP+TCP Rust DNS 服务（SWR LRU + DoH Keep-Alive + 确定性 Fake-IP）+ `WRL @dns(...)` 统一声明 + `dnsmasq` 原子备份/还原 + **独立 MosDNS 协同模式**（不改 dnsmasq、不劫持 53）。 |
+| **1** | **配置项成百上千、新手一改就断网** | 沿用 Lave「道岔」5 页导航（总览 / 出口 / 规则 / 插件 / 设置，LuCI 与独立 WebUI 完全一致） + 主路由/旁路由一键拓扑预设 + 规则编译期 `W001–W009` 静态验错与 `expect` 断言，错误配置直接拒绝加载、永不断网。 |
+| **2** | **DNS 污染、DNS 泄漏、dnsmasq/MosDNS 双重劫持死循环** | 内置双栈 UDP+TCP Rust DNS 服务（SWR LRU + DoH Keep-Alive + 确定性 Fake-IP）+ `WRL @dns(...)` 统一声明 + `dnsmasq` 运行时 drop-in 接管/还原（不改 `/etc/config/dhcp`）+ **独立 MosDNS 协同模式**（不改 dnsmasq、不劫持 53）。 |
 | **3** | **Fake-IP 导致微信/支付宝/UU远程/STUN/内网崩塌 & 重启错位** | 65,519 槽确定性 FNV-1a Fake-IP（重启零磁盘 I/O 映射一致）+ SNI 自动自愈（含 ECH 保护）+ 直连国内域名及微信/支付宝/UU/STUN/APNs/NTP/LAN 智能免 Fake-IP。 |
 | **4** | **防火墙污染 `fw4`、崩服/重启锁死整网** | 纯 Rust 生成**独立隔离表 `table inet lave`**（绝不修改 `fw4` 链），加载前强制 `nft -c -f` 语法预检；停服或异常回滚一键 `nft delete table inet lave` + 清策略路由，永不砖网。 |
 | **5** | **高内存占用 OOM / 低配软路由 CPU 吃紧** | Rust 2024 零 GC Fat-LTO 单二进制（约 4–6 MiB，常驻内存 ~6–12 MiB）+ 内核态 `nftables` 绕过私网/Docker/Tailscale/大陆 IP + `≤256 MiB` 低内存档位。 |
@@ -29,7 +29,7 @@
 
 ```text
 OpenWrt/
-├── lave/                              # 核心守护进程包 (laved + procd + nftables + UCI)
+├── lave/                              # 核心守护进程包 (laved + lave CLI + procd + nftables + UCI)
 │   ├── Makefile
 │   └── files/
 │       ├── etc/config/lave            # UCI 默认配置
@@ -37,38 +37,54 @@ OpenWrt/
 │       ├── etc/uci-defaults/99-lave   # 仅新装：生成随机 api_secret（升级不改动）
 │       ├── etc/hotplug.d/iface/99-lave    # WAN/PPPoE 重连自动发 SIGUSR1 清池清 DNS
 │       ├── etc/hotplug.d/firewall/99-lave # fw4 重载后自动恢复独立 table inet lave
+│       ├── lib/upgrade/keep.d/lave        # sysupgrade 升级保留 /etc/lave/ 与 sysctl
 │       └── usr/share/lave/
 │           ├── lave-firewall.sh       # nft -c -f 预检加载、策略路由与插件冲突检测
-│           ├── lave-dns.sh            # dnsmasq 安全接管/还原 & MosDNS 协同
+│           ├── lave-dns.sh            # dnsmasq 运行时接管/还原 & MosDNS 协同
 │           ├── lave-subscribe.sh      # 零 Subconverter 订阅 & GeoIP 防骤降更新器
-│           └── default-rules.wrl         # 默认 WRL v1 规则叠层（含内联 expect 断言）
+│           ├── lave-watchdog.sh       # procd 看门狗：守护异常自动撤出防断网
+│           └── default-rules.wrl      # 默认 WRL v1 规则叠层（含内联 expect 断言）
 ├── luci-app-lave/                     # OpenWrt 24.10+ 客户端 ES6 JS LuCI 插件
 │   ├── Makefile
 │   ├── htdocs/luci-static/resources/
 │   │   ├── lave/api.js                # ubus/rpcd 封装 + 道岔 Canvas 渲染引擎
 │   │   ├── lave/switchyard.css        # Lave 道岔浅/深色设计令牌
-│   │   └── view/lave/                 # overview（含实时流量与行程追踪）/ exits（含订阅导入）/ rules / settings（含体检、防火墙与日志）
+│   │   └── view/lave/                 # overview / exits / rules / plugins / settings
 │   └── root/
 │       ├── usr/libexec/rpcd/luci.lave # 安全 ubus 后端代理
 │       ├── usr/share/luci/menu.d/luci-app-lave.json
 │       └── usr/share/rpcd/acl.d/luci-app-lave.json
 └── scripts/
-    └── build-openwrt-binary.sh           # musl 交叉编译脚本
+    ├── install-release.sh             # 路由器端一键下载 GitHub Release 并校验安装
+    ├── build-openwrt-binary.sh        # musl 交叉编译脚本
+    ├── install-to-router.sh           # 从 Mac/Linux 交叉编译并 SSH 一键部署
+    └── chatgpt_voice_wrl.py           # 可选 ChatGPT Voice 规则块生成助手
 ```
 
 ---
 
 ## 三、构建与安装
 
-### 0. 最快上线：从 Mac 一键装到路由器（无需 SDK）
+### 0. 路由器端一键下载预编译包（无需任何编译环境）
 
 ```sh
-# 一次性准备：Rust 工具链 + zig（下载解压即可）+ cargo-zigbuild
+wget -qO- https://raw.githubusercontent.com/lave-net/lave/main/OpenWrt/scripts/install-release.sh | sh -s -- --deps
+```
+
+- 支持 `--cake` 附加安装可选 CAKE/IFB/tc 整形依赖（可选包缺失不会中断核心安装）、`--version <tag>` 指定版本、`--mirror <前缀>` 自定义下载加速前缀、`--uninstall` 一键卸载并恢复 DNS/防火墙。
+- 脚本会自动识别路由器架构（`x86_64` / `aarch64` / `armv7`）、验证 `SHA256SUMS` 摘要并安装 `/usr/bin/laved` 与 `/usr/bin/lave -> laved` 软链。
+
+### 1. 从本机交叉编译一键装到路由器（无需 SDK）
+
+```sh
+# 一次性准备：Rust >= 1.91 + zig（下载解压即可）+ cargo-zigbuild
+git clone https://github.com/lave-net/lave.git && cd lave
 cargo install --locked cargo-zigbuild
 export ZIG_HOME=/path/to/zig   # 或把 zig 放进 PATH
 
-./OpenWrt/scripts/install-to-router.sh root@192.168.1.1          # 自动识别架构、交叉编译、上传安装
-./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --deps   # 同时 opkg/apk 安装缺失的内核模块与工具
+./OpenWrt/scripts/install-to-router.sh root@192.168.1.1              # 自动识别架构、交叉编译、上传安装
+./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --deps       # 同时 opkg/apk 安装缺失的核心内核模块与工具
+./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --deps --cake # 额外安装可选 CAKE 整形套件
 ./OpenWrt/scripts/install-to-router.sh root@192.168.1.1 --uninstall
 ```
 
@@ -77,25 +93,25 @@ export ZIG_HOME=/path/to/zig   # 或把 zig 放进 PATH
 - **DNS 接管不改持久配置**：只在 dnsmasq 的运行时目录（`/tmp/dnsmasq*.d/lave.conf`）放一个 drop-in，停止、崩溃或重启路由器都会自动恢复原状；若在「DHCP/DNS」里手动加过上游服务器，部分查询会绕开 Lave（日志会提示）。
 - **WAN 明文解析范围**。仅在引导 DoH 或 DoT 服务端域名、或代理节点域名需要应急恢复时，内核可以读取 `/tmp/resolv.conf.d/resolv.conf.auto` 中的 WAN DNS，避开本机 dnsmasq 递归。这些明文查询会向 ISP 暴露所查询的域名。普通局域网用户的域名查询不会进入该路径。
 - **公网 DNS 劫持**（dnsmasq 模式）：局域网设备写死的公共 DNS（如 Chromecast 的 8.8.8.8）会被重定向到路由器 dnsmasq → Lave，避免拿到被污染的结果；发往局域网内部 DNS（AdGuard Home、Pi-hole）的查询不受影响。
-- **大陆 IP 库**：默认从 jsDelivr 下载 Loyalsoldier `Country-only-cn-private.mmdb`（约 230 KB），首次启动自动拉取、之后每天 04:30 更新；用于内核级大陆 IP 绕过和订阅里的 `GEOIP,CN` 规则。设置 → 系统体检里能看到是否已加载。
+- **大陆 IP 库**：默认从 jsDelivr 下载 Loyalsoldier `Country-only-cn-private.mmdb`（约 280 KB，并自动回退到 Cloudflare jsDelivr 镜像与 GitHub Release），首次启动自动拉取、之后每天 04:30 更新；用于内核级大陆 IP 绕过和订阅里的 `GEOIP,CN` 规则。设置 → 系统体检里能看到是否已加载。
 - **看门狗**：`laved` 连续约 15 秒无响应时自动撤掉防火墙与 DNS 接管，恢复后自动重新接管，避免整屋断网。
 - 卸载前若想先应急恢复网络：`/etc/init.d/lave stop`。
 
 
-### 1. 集成进 OpenWrt SDK / 源码树编译 `.ipk` / `.apk`
+### 2. 集成进 OpenWrt SDK / 源码树编译 `.ipk` / `.apk`
 
-将本仓库的 `OpenWrt/lave` 与 `OpenWrt/luci-app-lave` 软链接或复制到 OpenWrt SDK 的 `package/` 目录（并保持相对路径可访问 `Rust/Cargo.toml`）：
+将本仓库的 `OpenWrt/lave` 与 `OpenWrt/luci-app-lave` 软链接到 OpenWrt SDK 的 `package/` 目录；若是直接复制目录，编译时通过 `LAVE_RUST_DIR` 指向本仓库的 `Rust` 目录：
 
 ```sh
 make menuconfig
 # Network -> Web Servers/Proxies -> [*] lave
 # LuCI -> 3. Applications -> [*] luci-app-lave
 
-make package/lave/compile V=s
+make package/lave/compile LAVE_RUST_DIR=/path/to/lave/Rust V=s
 make package/luci-app-lave/compile V=s
 ```
 
-### 2. 单独交叉编译 `laved` 二进制
+### 3. 单独交叉编译 `laved` 二进制
 
 ```sh
 # 例如 ARM64 软路由（NanoPi R4S/R5S/R6S、树莓派、红米 AX6000 等）
@@ -105,16 +121,16 @@ make package/luci-app-lave/compile V=s
 ./OpenWrt/scripts/build-openwrt-binary.sh x86_64
 ```
 
-### 3. 快速上手与常用拓扑
+### 4. 快速上手与常用拓扑
 
-- **主路由（默认）**：在 LuCI `服务 → Lave 道岔 → 总览` 按右上角电源键启动并接管 → 在「出口」绑定织渡账号后直接选用账号下任一机场与规则方案（或粘贴机场订阅链接）→ 在「规则」粘贴织渡 / Clash / Surge / Loon 规则订阅链接 → 回到「总览」查看实时道岔。
+- **主路由（默认）**：在 LuCI `服务 → Lave 道岔 → 总览` 按右上角电源键启动并接管 → 在「出口」绑定织渡账号后直接选用账号下任一订阅源与规则方案（或粘贴节点订阅链接）→ 在「规则」粘贴织渡 / Clash / Surge / Loon 规则订阅链接 → 回到「总览」查看实时道岔。
 - **总开关**：总览英雄卡右上角的电源键与手机版一致。断开只释放局域网接管（隔离防火墙表与 dnsmasq 还原），`laved` 与面板保持运行；对应命令 `/etc/init.d/lave intercept on|off`，状态保存在 UCI `intercept`。
-- **订阅自动更新**：节点订阅与规则订阅都由 `laved` 内置调度器定时拉取（每 6 小时到每周可选），下载经本机代理按规则选择直连或代理，失败自动在一小时内重试并保留上次结果；规则订阅会展开 RULE-SET / DOMAIN-SET / Loon `[Remote Rule]` 远程列表，按原位置插入、排在自定义规则之后。机场返回的 `Subscription-Userinfo` 会显示为流量与到期信息。
+- **订阅自动更新**：节点订阅与规则订阅都由 `laved` 内置调度器定时拉取（每 6 小时到每周可选），下载经本机代理按规则选择直连或代理，失败自动在一小时内重试并保留上次结果；规则订阅会展开 RULE-SET / DOMAIN-SET / Loon `[Remote Rule]` 远程列表，按原位置插入、排在自定义规则之后。订阅源返回的 `Subscription-Userinfo` 会显示为流量与到期信息。
 - **旁路由（Side Router）**：在「设置」将「路由拓扑」切为 **旁路由**，保存并应用即可自动补齐 LAN 伪装，无需手改防火墙。
 - **访客网络 / 多 LAN**：在「设置 → 设备分流 → 接管的局域网接口」添加 `br-guest` 等接口，未列出的接口不会被代理。
 - **搭配 MosDNS**：将「DNS 协同」切为 **MosDNS 协同**，在 MosDNS 中将需要走代理/分流的域名转发至 `127.0.0.1:7853`（Lave 内置 DNS），双向零环路。
 - **无 LuCI 精简固件**：启动 `laved run --config /var/run/lave/runtime.json` 后直接浏览器访问 `http://<路由器IP>:9090/` 即可使用完整「道岔」WebUI；其「设置」页保存时会写回 UCI 并自动重启服务生效。
-- **控制接口安全**：控制 API 默认只监听 `127.0.0.1:9090`，局域网访问须经「配对手机 App → 开启局域网配对」。**新装**时会生成 64 位十六进制随机 `api_secret`（写入 `0600` 的 `/etc/config/lave`，不打印、不进日志）；LuCI、订阅脚本与路由器上以 root 运行的 `laved ctl` / `laved ai`（`--url` 为本机回环时）会自动读取，手机 App 扫配对二维码获取。**升级**（`install-to-router.sh`、opkg/apk）不改动已有的 `api_secret`、`mixed_listen`、`api_listen` 等任何取值。未设置 `api_secret` 时，控制 API 只接受局域网地址（IP、单标签主机名、`.lan` / `.local` / `.home.arpa` 等）访问，并拒绝跨站与非 JSON 的写请求（防 CSRF / DNS 重绑定）；需要通过公网域名或 DDNS 访问时请先设置 `api_secret`。
+- **控制接口安全**：控制 API 默认只监听 `127.0.0.1:9090`，局域网访问须经「配对手机 App → 开启局域网配对」。**新装**时会生成 64 位十六进制随机 `api_secret`（写入 `0600` 的 `/etc/config/lave`，不打印、不进日志）；LuCI、订阅脚本与路由器上以 root 运行的 `lave`（软链至 `laved`）/ `laved ctl` / `laved ai`（`--url` 为本机回环时）会自动读取，手机 App 扫配对二维码获取。**升级**（`install-release.sh`、`install-to-router.sh`、opkg/apk）不改动已有的 `api_secret`、`mixed_listen`、`api_listen` 等任何取值。未设置 `api_secret` 时，控制 API 只接受局域网地址（IP、单标签主机名、`.lan` / `.local` / `.home.arpa` 等）访问，并拒绝跨站与非 JSON 的写请求（防 CSRF / DNS 重绑定）；需要通过公网域名或 DDNS 访问时请先设置 `api_secret`。
 - **端口仅限局域网**（新装默认 `lan_only_ports '1'`）：混合代理、DNS、控制 API 与 TPROXY / 重定向端口即使监听 `0.0.0.0`，隔离表也会丢弃不是从回环或 `lan_interface` 接口进入的访问，WAN 与未列出的接口（含 WireGuard / Tailscale）都连不上；需要经 VPN 直连这些端口时，把该接口加入 `lan_interface`（它也会被接管），或执行 `uci set lave.main.lan_only_ports=0 && uci commit lave && /etc/init.d/lave reload`。旧安装没有此项，行为不变。该规则随 `table inet lave` 加载，总开关断开时只剩 fw4 WAN 区的默认拒绝。
 
 #### 独立显式代理的路由标记

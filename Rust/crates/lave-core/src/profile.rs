@@ -1679,8 +1679,7 @@ fn matches_condition(
 mod tests {
     use super::*;
 
-    const PUBLIC_FIXTURE: &str =
-        include_str!("../../../../Packages/LaveKernel/Tools/Fixtures/public-routing.json");
+    const PUBLIC_FIXTURE: &str = include_str!("../tests/fixtures/public-routing.json");
 
     fn synthetic_profile(rules: &serde_json::Value) -> CompiledRoutingProfile {
         let raw = serde_json::json!({"version":1,"sourceSHA256":"test","nodes":[],"groups":[],
