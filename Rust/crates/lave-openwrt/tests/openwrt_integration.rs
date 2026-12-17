@@ -346,6 +346,7 @@ async fn live_daemon_end_to_end_dns_mixed_proxy_wrl_trace_and_auth() {
     let cfg = RouterConfig {
         proxy_mode: ProxyMode::Mixed,
         routing_mode: "rules".to_owned(),
+        routing_mark: 0,
         mixed_listen: "127.0.0.1:0".to_owned(),
         dns_listen: "127.0.0.1:0".to_owned(),
         api_listen: "127.0.0.1:0".to_owned(),
@@ -1177,6 +1178,7 @@ async fn wp5_dns_server_allocates_partitioned_fake_ip_and_migrates_on_hot_reload
 
     let cfg = RouterConfig {
         proxy_mode: ProxyMode::Mixed,
+        routing_mark: 0,
         dns_listen: "127.0.0.1:0".to_owned(),
         api_listen: "127.0.0.1:0".to_owned(),
         mixed_listen: "127.0.0.1:0".to_owned(),
@@ -1296,6 +1298,7 @@ async fn fix0_direct_mixed_half_close_receives_delayed_256k() {
     let cfg = RouterConfig {
         proxy_mode: ProxyMode::Mixed,
         routing_mode: "direct".to_owned(),
+        routing_mark: 0,
         dns_mode: DnsMode::Disabled,
         api_listen: "127.0.0.1:0".to_owned(),
         mixed_listen: "127.0.0.1:0".to_owned(),
@@ -2313,6 +2316,7 @@ async fn home_gate_daemon_lifecycle_redacts_password_and_relays_pinned_client() 
 
     let cfg = RouterConfig {
         proxy_mode: ProxyMode::Mixed,
+        routing_mark: 0,
         mixed_listen: "127.0.0.1:0".to_owned(),
         dns_listen: "127.0.0.1:0".to_owned(),
         api_listen: "127.0.0.1:0".to_owned(),
